@@ -273,6 +273,11 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_WRAPPER)
 
 #endif // IMGUI_IMPL_VULKAN_USE_LOADER
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+// VK_EXT_descriptor_heap (not exported by most Vulkan loaders; resolve like dynamic rendering)
+static PFN_vkCmdPushDataEXT         ImGuiImplVulkanFuncs_vkCmdPushDataEXT = nullptr;
+#endif
+
 // Reusable buffers used for rendering 1 current in-flight frame, for ImGui_ImplVulkan_RenderDrawData()
 // [Please zero-clear before use!]
 struct ImGui_ImplVulkan_FrameRenderBuffers
@@ -300,6 +305,7 @@ struct ImGui_ImplVulkan_Texture
     VkImage                     Image;
     VkImageView                 ImageView;
     VkDescriptorSet             DescriptorSet;
+    uint32_t                    DescriptorHeapIndex;
 
     ImGui_ImplVulkan_Texture() { memset((void*)this, 0, sizeof(*this)); }
 };
@@ -328,6 +334,8 @@ struct ImGui_ImplVulkan_Data
     VkDescriptorSet             SamplerNearestDS;
     VkCommandPool               TexCommandPool;
     VkCommandBuffer             TexCommandBuffer;
+    uint32_t                    DescriptorHeapSamplerLinear;
+    uint32_t                    DescriptorHeapSamplerNearest;
 
     // Render buffers for main window
     ImGui_ImplVulkan_WindowRenderBuffers MainWindowRenderBuffers;
@@ -457,6 +465,78 @@ static uint32_t __glsl_shader_frag_spv[] =
     0x00010038
 };
 
+// backends/vulkan/glsl_shader_heap.frag, compiled with:
+// # glslangValidator -V --target-env spirv1.2 -x -o glsl_shader_heap.frag.u32 glsl_shader_heap.frag
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+/*
+#version 460 core
+#extension GL_EXT_descriptor_heap : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+layout(location = 0) out vec4 fColor;
+layout(descriptor_heap) uniform texture2D _Textures[];
+layout(descriptor_heap) uniform sampler _Samplers[];
+layout(location = 0) in struct { vec4 Color; vec2 UV; } In;
+layout(push_constant) uniform uPushConstant { vec2 uScale; vec2 uTranslate; uvec2 uID; } pc;
+void main()
+{
+    fColor = In.Color * texture(sampler2D(_Textures[pc.uID.x], _Samplers[pc.uID.y]), In.UV.st);
+}
+*/
+static uint32_t __glsl_shader_heap_frag_spv[] =
+{
+    0x07230203,0x00010200,0x0008000b,0x00000036,0x00000000,0x00020011,0x00000001,0x00020011,
+    0x00001179,0x00020011,0x00001408,0x0007000a,0x5f565053,0x5f545845,0x63736564,0x74706972,
+    0x685f726f,0x00706165,0x0008000a,0x5f565053,0x5f52484b,0x79746e75,0x5f646570,0x6e696f70,
+    0x73726574,0x00000000,0x0006000b,0x00000001,0x4c534c47,0x6474732e,0x3035342e,0x00000000,
+    0x0003000e,0x00000000,0x00000001,0x0007000f,0x00000004,0x00000004,0x6e69616d,0x00000000,
+    0x00000009,0x0000000d,0x00030010,0x00000004,0x00000007,0x00030003,0x00000002,0x000001cc,
+    0x00070004,0x455f4c47,0x645f5458,0x72637365,0x6f747069,0x65685f72,0x00007061,0x00080004,
+    0x455f4c47,0x6e5f5458,0x6e756e6f,0x726f6669,0x75715f6d,0x66696c61,0x00726569,0x00040005,
+    0x00000004,0x6e69616d,0x00000000,0x00040005,0x00000009,0x6c6f4366,0x0000726f,0x00030005,
+    0x0000000b,0x00000000,0x00050006,0x0000000b,0x00000000,0x6f6c6f43,0x00000072,0x00040006,
+    0x0000000b,0x00000001,0x00005655,0x00030005,0x0000000d,0x00006e49,0x00060005,0x00000014,
+    0x6f736572,0x65637275,0x6165685f,0x00000070,0x00060005,0x00000017,0x73755075,0x6e6f4368,
+    0x6e617473,0x00000074,0x00050006,0x00000017,0x00000000,0x61635375,0x0000656c,0x00060006,
+    0x00000017,0x00000001,0x61725475,0x616c736e,0x00006574,0x00040006,0x00000017,0x00000002,
+    0x00444975,0x00030005,0x00000019,0x00006370,0x00060005,0x00000025,0x706d6173,0x5f72656c,
+    0x70616568,0x00000000,0x00040047,0x00000009,0x0000001e,0x00000000,0x00040047,0x0000000d,
+    0x0000001e,0x00000000,0x00040047,0x00000014,0x0000000b,0x00001403,0x00030047,0x00000017,
+    0x00000002,0x00050048,0x00000017,0x00000000,0x00000023,0x00000000,0x00050048,0x00000017,
+    0x00000001,0x00000023,0x00000008,0x00050048,0x00000017,0x00000002,0x00000023,0x00000010,
+    0x0004014c,0x00000023,0x00001404,0x00000022,0x00040047,0x00000025,0x0000000b,0x00001402,
+    0x0004014c,0x0000002c,0x00001404,0x0000002b,0x00020013,0x00000002,0x00030021,0x00000003,
+    0x00000002,0x00030016,0x00000006,0x00000020,0x00040017,0x00000007,0x00000006,0x00000004,
+    0x00040020,0x00000008,0x00000003,0x00000007,0x0004003b,0x00000008,0x00000009,0x00000003,
+    0x00040017,0x0000000a,0x00000006,0x00000002,0x0004001e,0x0000000b,0x00000007,0x0000000a,
+    0x00040020,0x0000000c,0x00000001,0x0000000b,0x0004003b,0x0000000c,0x0000000d,0x00000001,
+    0x00040015,0x0000000e,0x00000020,0x00000001,0x0004002b,0x0000000e,0x0000000f,0x00000000,
+    0x00040020,0x00000010,0x00000001,0x00000007,0x00031141,0x00000013,0x00000000,0x00041142,
+    0x00000013,0x00000014,0x00000000,0x00040015,0x00000015,0x00000020,0x00000000,0x00040017,
+    0x00000016,0x00000015,0x00000002,0x0005001e,0x00000017,0x0000000a,0x0000000a,0x00000016,
+    0x00040020,0x00000018,0x00000009,0x00000017,0x0004003b,0x00000018,0x00000019,0x00000009,
+    0x0004002b,0x0000000e,0x0000001a,0x00000002,0x0004002b,0x00000015,0x0000001b,0x00000000,
+    0x00040020,0x0000001c,0x00000009,0x00000015,0x00090019,0x0000001f,0x00000006,0x00000001,
+    0x00000000,0x00000000,0x00000000,0x00000001,0x00000000,0x00031141,0x00000020,0x00000002,
+    0x00041409,0x0000000e,0x00000022,0x0000001f,0x0003001d,0x00000023,0x0000001f,0x00041142,
+    0x00000013,0x00000025,0x00000000,0x0004002b,0x00000015,0x00000026,0x00000001,0x0002001a,
+    0x00000029,0x00041409,0x0000000e,0x0000002b,0x00000029,0x0003001d,0x0000002c,0x00000029,
+    0x0003001b,0x0000002e,0x0000001f,0x0004002b,0x0000000e,0x00000030,0x00000001,0x00040020,
+    0x00000031,0x00000001,0x0000000a,0x00050036,0x00000002,0x00000004,0x00000000,0x00000003,
+    0x000200f8,0x00000005,0x00050041,0x00000010,0x00000011,0x0000000d,0x0000000f,0x0004003d,
+    0x00000007,0x00000012,0x00000011,0x00060041,0x0000001c,0x0000001d,0x00000019,0x0000001a,
+    0x0000001b,0x0004003d,0x00000015,0x0000001e,0x0000001d,0x00061143,0x00000013,0x00000021,
+    0x00000023,0x00000014,0x0000001e,0x0004003d,0x0000001f,0x00000024,0x00000021,0x00060041,
+    0x0000001c,0x00000027,0x00000019,0x0000001a,0x00000026,0x0004003d,0x00000015,0x00000028,
+    0x00000027,0x00061143,0x00000013,0x0000002a,0x0000002c,0x00000025,0x00000028,0x0004003d,
+    0x00000029,0x0000002d,0x0000002a,0x00050056,0x0000002e,0x0000002f,0x00000024,0x0000002d,
+    0x00050041,0x00000031,0x00000032,0x0000000d,0x00000030,0x0004003d,0x0000000a,0x00000033,
+    0x00000032,0x00050057,0x00000007,0x00000034,0x0000002f,0x00000033,0x00050085,0x00000007,
+    0x00000035,0x00000012,0x00000034,0x0003003e,0x00000009,0x00000035,0x000100fd,0x00010038
+};
+#endif // IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+
+
 //-----------------------------------------------------------------------------
 // FUNCTIONS
 //-----------------------------------------------------------------------------
@@ -570,28 +650,66 @@ static void ImGui_ImplVulkan_SetupRenderState(ImDrawData* draw_data, VkPipeline 
     viewport.maxDepth = 1.0f;
     vkCmdSetViewport(command_buffer, 0, 1, &viewport);
 
+    struct push_data
+    {
+        float constants[4];
+        // First ID is texture, second is sampler.
+        uint32_t ids[2];
+    } pd;
+
     // Setup scale and translation
     // Our visible imgui space lies from draw_data->DisplayPos (top left) to draw_data->DisplayPos+draw_data->DisplaySize (bottom right). DisplayPos is (0,0) for single viewport apps.
-    float constants[4];
-    constants[0] = 2.0f / draw_data->DisplaySize.x; // Scale
-    constants[1] = 2.0f / draw_data->DisplaySize.y;
-    constants[2] = -1.0f - draw_data->DisplayPos.x * constants[0]; // Translate
-    constants[3] = -1.0f - draw_data->DisplayPos.y * constants[1];
-    vkCmdPushConstants(command_buffer, bd->PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, (uint32_t)sizeof(float) * 4, constants);
+    pd.constants[0] = 2.0f / draw_data->DisplaySize.x; // Scale
+    pd.constants[1] = 2.0f / draw_data->DisplaySize.y;
+    pd.constants[2] = -1.0f - draw_data->DisplayPos.x * pd.constants[0]; // Translate
+    pd.constants[3] = -1.0f - draw_data->DisplayPos.y * pd.constants[1];
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (bd->VulkanInitInfo.DescriptorHeapInfo)
+    {
+        pd.ids[0] = 0;
+        pd.ids[1] = bd->DescriptorHeapSamplerLinear;
 
-    // Setup sampler
-    vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 1, 1, &bd->SamplerLinearDS, 0, nullptr);
+        VkPushDataInfoEXT push_info = {};
+        push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
+        push_info.data.address = &pd;
+        push_info.data.size = sizeof(pd);
+        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
+    }
+    else
+#endif
+    {
+        vkCmdPushConstants(command_buffer, bd->PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, (uint32_t)sizeof(float) * 4, pd.constants);
+
+        // Setup sampler
+        vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 1, 1, &bd->SamplerLinearDS, 0, nullptr);
+    }
 }
 
 // Draw callbacks
 // If you want to use your own sampler, you can create your own callbacks and access data via ImGui_ImplVulkan_GetRenderState().
-static void ImGui_ImplVulkan_SetSamplerCustom(ImGui_ImplVulkan_Data* bd, VkDescriptorSet sampler_ds)
+static void ImGui_ImplVulkan_SetSamplerCustom(ImGui_ImplVulkan_Data* bd, VkDescriptorSet sampler_ds, uint32_t sampler_heap_index)
 {
-    vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->RenderState->PipelineLayout, 1, 1, &sampler_ds, 0, nullptr);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+    if (v->DescriptorHeapInfo)
+    {
+        VkPushDataInfoEXT push_info = {};
+        push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
+        push_info.data.address = &sampler_heap_index;
+        push_info.data.size = sizeof(sampler_heap_index);
+        push_info.offset = 20;
+        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
+    }
+    else
+#endif
+    {
+        IM_UNUSED(sampler_heap_index);
+        vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->RenderState->PipelineLayout, 1, 1, &sampler_ds, 0, nullptr);
+    }
 }
 static void ImGui_ImplVulkan_DrawCallback_ResetRenderState(const ImDrawList*, const ImDrawCmd*)  {} // Intentionally empty. Used as an identifier for rendering loop to call its code. Simpler to implement this way.
-static void ImGui_ImplVulkan_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)  { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerLinearDS); }
-static void ImGui_ImplVulkan_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*) { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerNearestDS); }
+static void ImGui_ImplVulkan_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)  { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerLinearDS, bd->DescriptorHeapSamplerLinear); }
+static void ImGui_ImplVulkan_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*) { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerNearestDS, bd->DescriptorHeapSamplerNearest); }
 
 // Render function
 void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer command_buffer, VkPipeline pipeline)
@@ -722,12 +840,27 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                 scissor.extent.height = (uint32_t)clip_max.y - (uint32_t)clip_min.y;
                 vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
-                // Bind the image descriptor set (font or user texture)
+                // Bind the image descriptor set or push the image heap index.
                 ImTextureID image_id = pcmd->GetTexID();
                 if (image_id != last_image_id)
                 {
-                    VkDescriptorSet image_ds = (VkDescriptorSet)image_id;
-                    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, &image_ds, 0, nullptr);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+                    if (v->DescriptorHeapInfo)
+                    {
+                        VkPushDataInfoEXT push_info = {};
+                        push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
+                        uint32_t heap_index = (uint32_t)(ImU64)image_id & 0x7FFFFFFF;
+                        push_info.data.address = &heap_index;
+                        push_info.data.size = 4;
+                        push_info.offset = 16;
+                        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(command_buffer, &push_info);
+                    }
+                    else
+#endif
+                    {
+                        VkDescriptorSet image_ds = (VkDescriptorSet)image_id;
+                        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, &image_ds, 0, nullptr);
+                    }
                     last_image_id = image_id;
                 }
 
@@ -755,11 +888,17 @@ static void ImGui_ImplVulkan_DestroyTexture(ImTextureData* tex)
 {
     if (ImGui_ImplVulkan_Texture* backend_tex = (ImGui_ImplVulkan_Texture*)tex->BackendUserData)
     {
-        IM_ASSERT(backend_tex->DescriptorSet == (VkDescriptorSet)tex->TexID);
+        IM_ASSERT(backend_tex->DescriptorSet == (VkDescriptorSet)tex->TexID || backend_tex->DescriptorHeapIndex == (tex->TexID & 0x7FFFFFFF));
         ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
         ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
-        ImGui_ImplVulkan_RemoveTexture(backend_tex->DescriptorSet);
-        vkDestroyImageView(v->Device, backend_tex->ImageView, v->Allocator);
+        if (backend_tex->DescriptorSet != VK_NULL_HANDLE)
+            ImGui_ImplVulkan_RemoveTexture(backend_tex->DescriptorSet);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        else
+            ImGui_ImplVulkan_RemoveHeapTexture(backend_tex->DescriptorHeapIndex);
+#endif
+        if (backend_tex->ImageView != VK_NULL_HANDLE)
+            vkDestroyImageView(v->Device, backend_tex->ImageView, v->Allocator);
         vkDestroyImage(v->Device, backend_tex->Image, v->Allocator);
         vkFreeMemory(v->Device, backend_tex->Memory, v->Allocator);
         IM_DELETE(backend_tex);
@@ -817,25 +956,35 @@ void ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex)
             check_vk_result(err);
         }
 
-        // Create the Image View:
+        VkImageViewCreateInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        info.image = backend_tex->Image;
+        info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        info.format = VK_FORMAT_R8G8B8A8_UNORM;
+        info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        info.subresourceRange.levelCount = 1;
+        info.subresourceRange.layerCount = 1;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (v->DescriptorHeapInfo)
         {
-            VkImageViewCreateInfo info = {};
-            info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            info.image = backend_tex->Image;
-            info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            info.format = VK_FORMAT_R8G8B8A8_UNORM;
-            info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            info.subresourceRange.levelCount = 1;
-            info.subresourceRange.layerCount = 1;
+            backend_tex->DescriptorHeapIndex =
+                v->DescriptorHeapInfo->RegisterImage(v->DescriptorHeapInfo->UserContext, &info);
+            // Store identifiers
+            tex->SetTexID((ImTextureID)(backend_tex->DescriptorHeapIndex | 0x80000000));
+        }
+        else
+#endif
+        {
+            // Create the Image View:
             err = vkCreateImageView(v->Device, &info, v->Allocator, &backend_tex->ImageView);
             check_vk_result(err);
+
+            // Create the Descriptor Set
+            backend_tex->DescriptorSet = ImGui_ImplVulkan_AddTexture(backend_tex->ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            // Store identifiers
+            tex->SetTexID((ImTextureID)backend_tex->DescriptorSet);
         }
 
-        // Create the Descriptor Set
-        backend_tex->DescriptorSet = ImGui_ImplVulkan_AddTexture(backend_tex->ImageView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        // Store identifiers
-        tex->SetTexID((ImTextureID)backend_tex->DescriptorSet);
         tex->BackendUserData = backend_tex;
     }
 
@@ -999,6 +1148,13 @@ static void ImGui_ImplVulkan_CreateShaderModules(VkDevice device, const VkAlloca
         default_frag_info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
         default_frag_info.codeSize = sizeof(__glsl_shader_frag_spv);
         default_frag_info.pCode = (uint32_t*)__glsl_shader_frag_spv;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (v->DescriptorHeapInfo)
+        {
+            default_frag_info.codeSize = sizeof(__glsl_shader_heap_frag_spv);
+            default_frag_info.pCode = (uint32_t*)__glsl_shader_heap_frag_spv;
+        }
+#endif
         VkShaderModuleCreateInfo* p_frag_info = (v->CustomShaderFragCreateInfo.sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) ? &v->CustomShaderFragCreateInfo : &default_frag_info;
         VkResult err = vkCreateShaderModule(device, p_frag_info, allocator, &bd->ShaderModuleFrag);
         check_vk_result(err);
@@ -1121,14 +1277,31 @@ static VkPipeline ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAlloc
     create_info.renderPass = info->RenderPass;
     create_info.subpass = info->Subpass;
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    VkPipelineCreateFlags2CreateInfo heap_info = {};
+    heap_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO;
+    heap_info.flags = VK_PIPELINE_CREATE_2_DESCRIPTOR_HEAP_BIT_EXT;
+#endif
+
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
+    VkPipelineRenderingCreateInfo pipeline_rendering_create_info = {};
     if (v->UseDynamicRendering)
     {
         IM_ASSERT(info->PipelineRenderingCreateInfo.sType == VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR && "PipelineRenderingCreateInfo::sType must be VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR");
         IM_ASSERT(info->PipelineRenderingCreateInfo.pNext == nullptr && "PipelineRenderingCreateInfo::pNext must be nullptr");
-        create_info.pNext = &info->PipelineRenderingCreateInfo;
+        pipeline_rendering_create_info = info->PipelineRenderingCreateInfo;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (bd->VulkanInitInfo.DescriptorHeapInfo)
+            pipeline_rendering_create_info.pNext = &heap_info;
+#endif
+        create_info.pNext = &pipeline_rendering_create_info;
         create_info.renderPass = VK_NULL_HANDLE; // Just make sure it's actually nullptr.
     }
+#endif
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (bd->VulkanInitInfo.DescriptorHeapInfo)
+        if (create_info.pNext == nullptr)
+            create_info.pNext = &heap_info;
 #endif
     VkPipeline pipeline;
     VkResult err = vkCreateGraphicsPipelines(device, pipelineCache, 1, &create_info, allocator, &pipeline);
@@ -1231,13 +1404,35 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
 
         err = vkCreateSampler(v->Device, &info_linear, v->Allocator, &bd->SamplerLinear);
         check_vk_result(err);
-        bd->SamplerLinearDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerLinear);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (v->DescriptorHeapInfo)
+        {
+            bd->DescriptorHeapSamplerLinear = v->DescriptorHeapInfo->RegisterSampler(v->DescriptorHeapInfo->UserContext, &info_linear);
+        }
+        else
+#endif
+        {
+            bd->SamplerLinearDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerLinear);
+        }
         err = vkCreateSampler(v->Device, &info_nearest, v->Allocator, &bd->SamplerNearest);
         check_vk_result(err);
-        bd->SamplerNearestDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerNearest);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (v->DescriptorHeapInfo)
+        {
+            bd->DescriptorHeapSamplerNearest =
+                v->DescriptorHeapInfo->RegisterSampler(v->DescriptorHeapInfo->UserContext, &info_nearest);
+        } else
+#endif
+        {
+            bd->SamplerNearestDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerNearest);
+        }
     }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (!bd->PipelineLayout && !v->DescriptorHeapInfo)
+#else
     if (!bd->PipelineLayout)
+#endif
     {
         // Constants: we are using 'vec2 offset' and 'vec2 scale' instead of a full 3d projection matrix
         VkPushConstantRange push_constants[1] = {};
@@ -1343,6 +1538,13 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
     if (bd->PipelineLayout)       { vkDestroyPipelineLayout(v->Device, bd->PipelineLayout, v->Allocator); bd->PipelineLayout = VK_NULL_HANDLE; }
     if (bd->Pipeline)             { vkDestroyPipeline(v->Device, bd->Pipeline, v->Allocator); bd->Pipeline = VK_NULL_HANDLE; }
     if (bd->DescriptorPool)       { vkDestroyDescriptorPool(v->Device, bd->DescriptorPool, v->Allocator); bd->DescriptorPool = VK_NULL_HANDLE; }
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (v->DescriptorHeapInfo)
+    {
+        v->DescriptorHeapInfo->UnRegisterSampler(v->DescriptorHeapInfo->UserContext, bd->DescriptorHeapSamplerLinear);
+        v->DescriptorHeapInfo->UnRegisterSampler(v->DescriptorHeapInfo->UserContext, bd->DescriptorHeapSamplerNearest);
+    }
+#endif
 }
 
 #ifndef IMGUI_IMPL_VULKAN_USE_LOADER
@@ -1409,6 +1611,9 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
     ImGui_ImplVulkan_LoadDynamicRenderingFunctions(g_Functions, loader_func, user_data);
 #endif
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
+#endif
 
     g_Functions.Device = device;
     g_FunctionsLoaded = true;
@@ -1422,6 +1627,16 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 
     if (info->ApiVersion == 0)
         info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (info->DescriptorHeapInfo != nullptr)
+    {
+#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
+        ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(vkGetDeviceProcAddr(info->Device, "vkCmdPushDataEXT"));
+#endif
+        IM_ASSERT(ImGuiImplVulkanFuncs_vkCmdPushDataEXT != nullptr && "vkCmdPushDataEXT not available (enable VK_EXT_descriptor_heap)");
+    }
+#endif
 
     ImGuiIO& io = ImGui::GetIO();
     IMGUI_CHECKVERSION();
@@ -1446,6 +1661,11 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
     IM_ASSERT(info->Queue != VK_NULL_HANDLE);
     IM_ASSERT(info->MinImageCount >= 2);
     IM_ASSERT(info->ImageCount >= info->MinImageCount);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (info->DescriptorHeapInfo != nullptr) // If using descriptor heap then DescriptorPool and DescriptorPoolSize must be unset.
+        IM_ASSERT(info->DescriptorPool == VK_NULL_HANDLE && info->DescriptorPoolSize == 0);
+    else
+#endif
     if (info->DescriptorPool != VK_NULL_HANDLE) // Either DescriptorPool or DescriptorPoolSize must be set, not both!
         IM_ASSERT(info->DescriptorPoolSize == 0);
     else
@@ -1566,6 +1786,15 @@ void ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set)
     VkDescriptorPool pool = bd->DescriptorPool ? bd->DescriptorPool : v->DescriptorPool;
     vkFreeDescriptorSets(v->Device, pool, 1, &descriptor_set);
 }
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+void ImGui_ImplVulkan_RemoveHeapTexture(uint32_t id)
+{
+    ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
+    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+    v->DescriptorHeapInfo->UnRegisterImage(v->DescriptorHeapInfo->UserContext, id);
+}
+#endif
 
 void ImGui_ImplVulkan_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkan_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator)
 {
