@@ -41,11 +41,12 @@
 static VkDebugReportCallbackEXT g_DebugReport = VK_NULL_HANDLE;
 #endif
 
+static void check_vk_result(VkResult err);
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 // Config for example app
 static const int APP_RESOURCE_HEAP_SIZE = 64;
 static const int APP_SAMPLER_HEAP_SIZE = 64;
-
-static void check_vk_result(VkResult err);
 
 // Explicitly loaded VK_EXT_descriptor_heap entry points.
 // Stored as members so names can match the Vulkan entry points without colliding with prototypes.
@@ -145,9 +146,10 @@ struct ExampleDescriptorHeapAllocator
         BindInfo.reservedRangeOffset = descriptors_bytes;
         BindInfo.reservedRangeSize = reserved_range;
 
-        FreeIndices.reserve(capacity);
-        for (int n = capacity; n > 0; n--)
-            FreeIndices.push_back(n - 1);
+        FreeIndices.reserve(capacity > 1 ? capacity - 1 : 0);
+        // Slot 0 reserved: ImTextureID_Invalid is 0, so RegisterImage indices used as ImTextureID must be non-zero.
+        for (int n = capacity - 1; n >= 1; n--)
+            FreeIndices.push_back(n);
     }
     void Destroy(VkDevice device, const VkAllocationCallbacks* allocator)
     {
@@ -175,6 +177,7 @@ struct ExampleDescriptorHeapAllocator
         return VkHostAddressRangeEXT{ (char*)Mapped + (VkDeviceSize)idx * Stride, (size_t)Stride };
     }
 };
+#endif // IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 
 // Data
 static VkAllocationCallbacks*   g_Allocator = nullptr;
@@ -189,10 +192,12 @@ static VkDescriptorPool         g_DescriptorPool = VK_NULL_HANDLE;
 static ImGui_ImplVulkanH_Window g_MainWindowData;
 static uint32_t                 g_MinImageCount = 2;
 static bool                     g_SwapChainRebuild = false;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 static bool                     g_UsingDescriptorHeap = false;
 static ExampleDescriptorHeapAllocator g_ResourceHeapAlloc;
 static ExampleDescriptorHeapAllocator g_SamplerHeapAlloc;
 static ImGui_ImplVulkan_DescriptorHeapInfo g_DescriptorHeapInfo;
+#endif
 
 static void glfw_error_callback(int error, const char* description)
 {
@@ -224,6 +229,7 @@ static bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properti
     return false;
 }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 static bool PhysicalDeviceHasExtension(VkPhysicalDevice physical_device, const char* extension)
 {
     uint32_t properties_count = 0;
@@ -233,6 +239,19 @@ static bool PhysicalDeviceHasExtension(VkPhysicalDevice physical_device, const c
     vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &properties_count, properties.Data);
     return IsExtensionAvailable(properties, extension);
 }
+
+// Extensions required by this example's VK_EXT_descriptor_heap path (Vulkan 1.1 instance → BDA is an extension).
+// Formal deps of VK_EXT_descriptor_heap: maintenance5 + (buffer_device_address | Vulkan 1.2).
+// shader_untyped_pointers is required by ImGui's default layout(descriptor_heap) shaders, not by the Vulkan extension itself.
+// See "About descriptor heap" in imgui_impl_vulkan.h.
+static bool PhysicalDeviceSupportsImGuiDescriptorHeap(VkPhysicalDevice physical_device)
+{
+    return PhysicalDeviceHasExtension(physical_device, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME)
+        && PhysicalDeviceHasExtension(physical_device, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)
+        && PhysicalDeviceHasExtension(physical_device, VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME)
+        && PhysicalDeviceHasExtension(physical_device, VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+}
+#endif // IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 
 static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require_descriptor_heap)
 {
@@ -300,6 +319,7 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
 #endif
     }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     // Select Physical Device (GPU)
     if (require_descriptor_heap)
     {
@@ -312,23 +332,29 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         VkPhysicalDevice device_with_heap = VK_NULL_HANDLE;
         for (uint32_t i = 0; i < device_count; i++)
         {
-            VkPhysicalDeviceProperties props;
-            vkGetPhysicalDeviceProperties(physical_devices[i], &props);
-            const bool has_heap = PhysicalDeviceHasExtension(physical_devices[i], VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
-
-            if (has_heap && device_with_heap == VK_NULL_HANDLE)
+            if (PhysicalDeviceSupportsImGuiDescriptorHeap(physical_devices[i]))
+            {
                 device_with_heap = physical_devices[i];
+                break;
+            }
         }
 
         if (device_with_heap == VK_NULL_HANDLE)
         {
-            fprintf(stderr, "Error: --require-descriptor-heap requested but no device with VK_EXT_descriptor_heap was found.\n");
+            fprintf(stderr, "Error: --require-descriptor-heap requested but no device with VK_EXT_descriptor_heap and its required dependencies was found.\n");
+            fprintf(stderr, "  Required: %s, %s, %s, %s\n",
+                VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME,
+                VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME,
+                VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME,
+                VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
             exit(1);
         }
         g_PhysicalDevice = device_with_heap;
     }
     else
+#endif
     {
+        (void)require_descriptor_heap;
         g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
     }
     if (g_PhysicalDevice == VK_NULL_HANDLE)
@@ -359,19 +385,21 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         if (IsExtensionAvailable(properties, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME))
             device_extensions.push_back(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
 #endif
-        if (PhysicalDeviceHasExtension(g_PhysicalDevice, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME))
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (PhysicalDeviceSupportsImGuiDescriptorHeap(g_PhysicalDevice))
         {
             device_extensions.push_back(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
-            device_extensions.push_back(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME);
-            device_extensions.push_back(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME);
-            device_extensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
-            device_extensions.push_back(VK_KHR_MAINTENANCE_2_EXTENSION_NAME);
             device_extensions.push_back(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
-            device_extensions.push_back(VK_KHR_MULTIVIEW_EXTENSION_NAME);
             device_extensions.push_back(VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME);
             device_extensions.push_back(VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
             g_UsingDescriptorHeap = true;
         }
+        else if (require_descriptor_heap)
+        {
+            fprintf(stderr, "Error: --require-descriptor-heap but selected device is missing a required dependency.\n");
+            exit(1);
+        }
+#endif
 
         const float queue_priority[] = { 1.0f };
         VkDeviceQueueCreateInfo queue_info[1] = {};
@@ -386,6 +414,7 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
         create_info.ppEnabledExtensionNames = device_extensions.Data;
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
         VkPhysicalDeviceBufferDeviceAddressFeatures buffer_device_addr = {};
         buffer_device_addr.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
         buffer_device_addr.bufferDeviceAddress = VK_TRUE;
@@ -399,12 +428,14 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         untyped_pointers.shaderUntypedPointers = VK_TRUE;
         if (g_UsingDescriptorHeap)
             create_info.pNext = &untyped_pointers;
+#endif
 
         err = vkCreateDevice(g_PhysicalDevice, &create_info, g_Allocator, &g_Device);
         check_vk_result(err);
         vkGetDeviceQueue(g_Device, g_QueueFamily, 0, &g_Queue);
     }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
         g_DescHeapFns.Load(g_Device);
@@ -421,7 +452,9 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerHeapAlignment,
             heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
 
-        // Allocating descriptors is up to the application, so we provide callbacks (same idea as DX12 SrvDescriptorAllocFn/FreeFn).
+        // Allocating descriptors is up to the application (like DX12 SrvDescriptorAllocFn/FreeFn).
+        // ImTextureID = heap index from RegisterImage; index 0 is reserved (ImTextureID_Invalid).
+        g_DescriptorHeapInfo = {};
         g_DescriptorHeapInfo.UserContext = nullptr;
         g_DescriptorHeapInfo.RegisterImage = [](void*, const VkImageViewCreateInfo* ci) -> uint32_t {
             int idx = g_ResourceHeapAlloc.Alloc();
@@ -447,6 +480,7 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         g_DescriptorHeapInfo.UnRegisterSampler = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
     }
     else
+#endif
     {
         // Create Descriptor Pool
         // If you wish to load e.g. additional textures you may need to alter pool sizes and maxSets.
@@ -503,12 +537,14 @@ static void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface
 
 static void CleanupVulkan()
 {
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
         g_ResourceHeapAlloc.Destroy(g_Device, g_Allocator);
         g_SamplerHeapAlloc.Destroy(g_Device, g_Allocator);
     }
     else
+#endif
     {
         vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
     }
@@ -570,11 +606,13 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
         vkCmdBeginRenderPass(fd->CommandBuffer, &info, VK_SUBPASS_CONTENTS_INLINE);
     }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
         g_DescHeapFns.vkCmdBindResourceHeapEXT(fd->CommandBuffer, &g_ResourceHeapAlloc.BindInfo);
         g_DescHeapFns.vkCmdBindSamplerHeapEXT(fd->CommandBuffer, &g_SamplerHeapAlloc.BindInfo);
     }
+#endif
 
     // Record Dear ImGui primitives into command buffer
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
@@ -629,12 +667,23 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; i++)
     {
         if (strcmp(argv[i], "--require-descriptor-heap") == 0)
+        {
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
             require_descriptor_heap = true;
+#else
+            fprintf(stderr, "Error: --require-descriptor-heap requested but Vulkan headers lack VK_EXT_descriptor_heap (IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP undefined).\n");
+            return 1;
+#endif
+        }
         else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0)
         {
             printf("Usage: %s [--require-descriptor-heap]\n", argv[0]);
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
             printf("  --require-descriptor-heap  Require a device with VK_EXT_descriptor_heap (exit on failure).\n");
             printf("  (default)                Use ImGui_ImplVulkanH_SelectPhysicalDevice; enable heap if available.\n");
+#else
+            printf("  --require-descriptor-heap  Unavailable (Vulkan headers lack VK_EXT_descriptor_heap).\n");
+#endif
             return 0;
         }
         else
@@ -713,8 +762,10 @@ int main(int argc, char** argv)
     init_info.PipelineInfoMain.Subpass = 0;
     init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     init_info.CheckVkResultFn = check_vk_result;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
         init_info.DescriptorHeapInfo = &g_DescriptorHeapInfo;
+#endif
     ImGui_ImplVulkan_Init(&init_info);
 
     // Load Fonts

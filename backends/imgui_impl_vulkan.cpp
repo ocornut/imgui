@@ -2,7 +2,10 @@
 // This needs to be used along with a Platform Backend (e.g. GLFW, SDL, Win32, custom..)
 
 // Implemented features:
-//  [!] Renderer: User texture binding. Use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as a texture identifier. Call ImGui_ImplVulkan_AddTexture() to register one. Read the FAQ about ImTextureID/ImTextureRef + https://github.com/ocornut/imgui/pull/914 for discussions.
+//  [!] Renderer: User texture binding. Two modes of operation are supported:
+//      - Pool mode: use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as texture identifier. Register via ImGui_ImplVulkan_AddTexture().
+//      - Descriptor-heap mode (VK_EXT_descriptor_heap): use a heap index (ImTextureID); index 0 is usually reserved unless redefining ImTextureID_Invalid.
+//      Read the FAQ about ImTextureID/ImTextureRef + #914 and #9506 for discussions.
 //  [X] Renderer: Large meshes support (64k+ vertices) even with 16-bit indices (ImGuiBackendFlags_RendererHasVtxOffset).
 //  [X] Renderer: Texture update support for the dynamic font atlas (ImGuiBackendFlags_RendererHasTextures).
 //  [X] Renderer: Expose selected render state for draw callbacks to use. Access with ImGui_ImplVulkan_GetRenderState().
@@ -27,6 +30,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-XX-XX: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::DescriptorHeapInfo (app-owned Register*/UnRegister* callbacks). ImTextureID is a non-zero heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
 //  2026-12-15: Fixed leaking 2 sampler descriptor sets on shutdown when using a user-provided descriptor pool. Avoid recreating the internal descriptor pool on repeated calls to ImGui_ImplVulkan_CreateDeviceObjects().
 //  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
 //  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
@@ -847,11 +851,13 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
                     if (v->DescriptorHeapInfo)
                     {
+                        // ImTextureID is the heap index. Index 0 is ImTextureID_Invalid / reserved.
+                        uint32_t heap_index = (uint32_t)(ImU64)image_id;
+                        IM_ASSERT(heap_index != 0 && "ImTextureID 0 is invalid in descriptor-heap mode (RegisterImage must not return 0)");
                         VkPushDataInfoEXT push_info = {};
                         push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
-                        uint32_t heap_index = (uint32_t)(ImU64)image_id & 0x7FFFFFFF;
                         push_info.data.address = &heap_index;
-                        push_info.data.size = 4;
+                        push_info.data.size = sizeof(heap_index);
                         push_info.offset = 16;
                         ImGuiImplVulkanFuncs_vkCmdPushDataEXT(command_buffer, &push_info);
                     }
@@ -888,14 +894,18 @@ static void ImGui_ImplVulkan_DestroyTexture(ImTextureData* tex)
 {
     if (ImGui_ImplVulkan_Texture* backend_tex = (ImGui_ImplVulkan_Texture*)tex->BackendUserData)
     {
-        IM_ASSERT(backend_tex->DescriptorSet == (VkDescriptorSet)tex->TexID || backend_tex->DescriptorHeapIndex == (tex->TexID & 0x7FFFFFFF));
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        IM_ASSERT(backend_tex->DescriptorSet == (VkDescriptorSet)tex->TexID || backend_tex->DescriptorHeapIndex == (uint32_t)(ImU64)tex->TexID);
+#else
+        IM_ASSERT(backend_tex->DescriptorSet == (VkDescriptorSet)tex->TexID);
+#endif
         ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
         ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
         if (backend_tex->DescriptorSet != VK_NULL_HANDLE)
             ImGui_ImplVulkan_RemoveTexture(backend_tex->DescriptorSet);
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-        else
-            ImGui_ImplVulkan_RemoveHeapTexture(backend_tex->DescriptorHeapIndex);
+        else if (v->DescriptorHeapInfo)
+            v->DescriptorHeapInfo->UnRegisterImage(v->DescriptorHeapInfo->UserContext, backend_tex->DescriptorHeapIndex);
 #endif
         if (backend_tex->ImageView != VK_NULL_HANDLE)
             vkDestroyImageView(v->Device, backend_tex->ImageView, v->Allocator);
@@ -969,8 +979,8 @@ void ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex)
         {
             backend_tex->DescriptorHeapIndex =
                 v->DescriptorHeapInfo->RegisterImage(v->DescriptorHeapInfo->UserContext, &info);
-            // Store identifiers
-            tex->SetTexID((ImTextureID)(backend_tex->DescriptorHeapIndex | 0x80000000));
+            IM_ASSERT(backend_tex->DescriptorHeapIndex != 0 && "RegisterImage must not return 0 (reserved as ImTextureID_Invalid)");
+            tex->SetTexID((ImTextureID)(ImU64)backend_tex->DescriptorHeapIndex);
         }
         else
 #endif
@@ -1635,6 +1645,8 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
         ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(vkGetDeviceProcAddr(info->Device, "vkCmdPushDataEXT"));
 #endif
         IM_ASSERT(ImGuiImplVulkanFuncs_vkCmdPushDataEXT != nullptr && "vkCmdPushDataEXT not available (enable VK_EXT_descriptor_heap)");
+        IM_ASSERT(info->DescriptorHeapInfo->RegisterImage != nullptr && info->DescriptorHeapInfo->UnRegisterImage != nullptr);
+        IM_ASSERT(info->DescriptorHeapInfo->RegisterSampler != nullptr && info->DescriptorHeapInfo->UnRegisterSampler != nullptr);
     }
 #endif
 
@@ -1740,6 +1752,9 @@ VkDescriptorSet ImGui_ImplVulkan_AddTexture(VkImageView image_view, VkImageLayou
 {
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
     ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    IM_ASSERT(v->DescriptorHeapInfo == nullptr && "ImGui_ImplVulkan_AddTexture() is unavailable when using DescriptorHeapInfo; use DescriptorHeapInfo::RegisterImage");
+#endif
     VkDescriptorPool pool = bd->DescriptorPool ? bd->DescriptorPool : v->DescriptorPool;
 
     // Create Descriptor Set:
@@ -1783,18 +1798,12 @@ void ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set)
 {
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
     ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    IM_ASSERT(v->DescriptorHeapInfo == nullptr && "ImGui_ImplVulkan_RemoveTexture() is unavailable when using DescriptorHeapInfo; use DescriptorHeapInfo::UnRegisterImage");
+#endif
     VkDescriptorPool pool = bd->DescriptorPool ? bd->DescriptorPool : v->DescriptorPool;
     vkFreeDescriptorSets(v->Device, pool, 1, &descriptor_set);
 }
-
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-void ImGui_ImplVulkan_RemoveHeapTexture(uint32_t id)
-{
-    ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
-    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
-    v->DescriptorHeapInfo->UnRegisterImage(v->DescriptorHeapInfo->UserContext, id);
-}
-#endif
 
 void ImGui_ImplVulkan_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkan_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator)
 {

@@ -2,7 +2,10 @@
 // This needs to be used along with a Platform Backend (e.g. GLFW, SDL, Win32, custom..)
 
 // Implemented features:
-//  [!] Renderer: User texture binding. Use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as a texture identifier. Call ImGui_ImplVulkan_AddTexture() to register one. Read the FAQ about ImTextureID/ImTextureRef + https://github.com/ocornut/imgui/pull/914 for discussions.
+//  [!] Renderer: User texture binding. Two modes of operation are supported:
+//      - Pool mode: use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as texture identifier. Register via ImGui_ImplVulkan_AddTexture().
+//      - Descriptor-heap mode (VK_EXT_descriptor_heap): use a heap index (ImTextureID); index 0 is usually reserved unless redefining ImTextureID_Invalid.
+//      Read the FAQ about ImTextureID/ImTextureRef + #914 and #9506 for discussions.
 //  [X] Renderer: Large meshes support (64k+ vertices) even with 16-bit indices (ImGuiBackendFlags_RendererHasVtxOffset).
 //  [X] Renderer: Texture update support for the dynamic font atlas (ImGuiBackendFlags_RendererHasTextures).
 //  [X] Renderer: Expose selected render state for draw callbacks to use. Access with ImGui_ImplVulkan_GetRenderState().
@@ -97,13 +100,15 @@ struct ImGui_ImplVulkan_PipelineInfo
 };
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+// App owns heap slots via Register*/UnRegister* (like DX12 SrvDescriptorAllocFn/FreeFn).
+// ImTextureID is the heap index returned by RegisterImage. Index 0 is reserved (ImTextureID_Invalid == 0).
 struct ImGui_ImplVulkan_DescriptorHeapInfo
 {
-    uint32_t    (*RegisterSampler)(void*, const VkSamplerCreateInfo*);
-    void        (*UnRegisterSampler)(void*, uint32_t);
-    uint32_t    (*RegisterImage)(void*, const VkImageViewCreateInfo*);
-    void        (*UnRegisterImage)(void*, uint32_t);
-    void*       UserContext;
+    uint32_t (*RegisterImage)(void*, const VkImageViewCreateInfo*);   // Return non-zero heap index used as ImTextureID
+    void     (*UnRegisterImage)(void*, uint32_t);
+    uint32_t (*RegisterSampler)(void*, const VkSamplerCreateInfo*); // Indices may be 0 (not used as ImTextureID)
+    void     (*UnRegisterSampler)(void*, uint32_t);
+    void*    UserContext;
 };
 #endif
 
@@ -118,6 +123,16 @@ struct ImGui_ImplVulkan_DescriptorHeapInfo
 //   - PipelineRenderingCreateInfo may describe multiple color attachments: we render to the first one and leave the others untouched. This requires the 'independentBlend' device feature.
 // - About descriptor heap (requires VK_EXT_descriptor_heap in your Vulkan headers → IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP):
 //   - When using descriptor heaps, set DescriptorHeapInfo and leave DescriptorPool / DescriptorPoolSize unset.
+//   - The application owns heap slots via Register*/UnRegister* callbacks.
+//   - ImTextureID is the heap index returned by RegisterImage. Index 0 is reserved (conflicts with ImTextureID_Invalid).
+//   - DescriptorHeapInfo pointer must remain valid for the backend lifetime.
+//   - ImGui_ImplVulkan_AddTexture()/RemoveTexture() are pool-path only.
+//   - Device extensions / features the application must enable:
+//     - VK_EXT_descriptor_heap (feature: descriptorHeap).
+//     - VK_KHR_maintenance5 (formal dependency of descriptor_heap; used for VkPipelineCreateFlags2 / DESCRIPTOR_HEAP pipeline flag).
+//     - VK_KHR_buffer_device_address, or Vulkan 1.2+ where BDA is core (formal dependency; enable the bufferDeviceAddress feature either way).
+//     - VK_KHR_shader_untyped_pointers (feature: shaderUntypedPointers): required by the default heap shaders (layout(descriptor_heap)).
+//     Not a formal dependency of VK_EXT_descriptor_heap; mapping-based custom shaders could omit it.
 struct ImGui_ImplVulkan_InitInfo
 {
     uint32_t                        ApiVersion;                 // Fill with API version of Instance, e.g. VK_API_VERSION_1_3 or your value of VkApplicationInfo::apiVersion. May be lower than header version (VK_HEADER_VERSION_COMPLETE)
@@ -154,8 +169,10 @@ struct ImGui_ImplVulkan_InitInfo
     VkShaderModuleCreateInfo        CustomShaderVertCreateInfo;
     VkShaderModuleCreateInfo        CustomShaderFragCreateInfo;
 
-    // (Optional) If set, use VK_EXT_descriptor_heap.
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    // (Optional) If set, use VK_EXT_descriptor_heap (app-owned Register*/UnRegister* callbacks; see comment above).
+    // ImTextureID = RegisterImage(...) heap index (non-zero). ImGui_ImplVulkan_AddTexture() is unavailable in this mode.
+    // App must enable the device extensions/features listed under "About descriptor heap".
     const ImGui_ImplVulkan_DescriptorHeapInfo*  DescriptorHeapInfo;
 #endif
 };
@@ -176,15 +193,11 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_CreateMainPipeline(const ImGui_
 IMGUI_IMPL_API void             ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex);
 
 // Register a texture: Pool mode (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
+// - Pool path only. Not available when InitInfo::DescriptorHeapInfo is set (asserts).
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkImageView image_view, VkImageLayout image_layout);
 IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set);
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
-#endif
-
-// Register a texture: Descriptor-heap mode
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveHeapTexture(uint32_t id);
 #endif
 
 // (Optional) Load Vulkan functions before Init().
