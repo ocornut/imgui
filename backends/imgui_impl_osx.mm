@@ -267,8 +267,11 @@ static bool ImGui_ImplOSX_HandleEvent(NSEvent* event, NSView* view);
 
 @end
 
+static void ImGui_ImplOSX_RestackSecondaryWindows(bool active);
+
 @interface ImGuiObserver : NSObject
 
+- (void)onApplicationWillBecomeActive:(NSNotification*)aNotification;
 - (void)onApplicationBecomeActive:(NSNotification*)aNotification;
 - (void)onApplicationBecomeInactive:(NSNotification*)aNotification;
 - (void)displaysDidChange:(NSNotification*)aNotification;
@@ -277,16 +280,30 @@ static bool ImGui_ImplOSX_HandleEvent(NSEvent* event, NSView* view);
 
 @implementation ImGuiObserver
 
+- (void)onApplicationWillBecomeActive:(NSNotification*)aNotification
+{
+    // Restacking only once active shows the main window above the floating windows for a frame when it is clicked.
+    if (ImGui_ImplOSX_Data* bd = ImGui_ImplOSX_GetBackendData())
+        [bd->Window orderFront:nil];
+    ImGui_ImplOSX_RestackSecondaryWindows(true);
+}
+
 - (void)onApplicationBecomeActive:(NSNotification*)aNotification
 {
     ImGuiIO& io = ImGui::GetIO();
     io.AddFocusEvent(true);
+    // Clicking a floating window activates the app without bringing the main window forward.
+    if (ImGui_ImplOSX_Data* bd = ImGui_ImplOSX_GetBackendData())
+        [bd->Window orderFront:nil];
+    ImGui_ImplOSX_RestackSecondaryWindows(true);
 }
 
 - (void)onApplicationBecomeInactive:(NSNotification*)aNotification
 {
     ImGuiIO& io = ImGui::GetIO();
     io.AddFocusEvent(false);
+    // Floating windows would stay above other apps.
+    ImGui_ImplOSX_RestackSecondaryWindows(false);
 }
 
 - (void)displaysDidChange:(NSNotification*)aNotification
@@ -500,6 +517,10 @@ bool ImGui_ImplOSX_Init(NSView* view)
         return s_clipboard.Data;
     };
 
+    [[NSNotificationCenter defaultCenter] addObserver:bd->Observer
+                                             selector:@selector(onApplicationWillBecomeActive:)
+                                                 name:NSApplicationWillBecomeActiveNotification
+                                               object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:bd->Observer
                                              selector:@selector(onApplicationBecomeActive:)
                                                  name:NSApplicationDidBecomeActiveNotification
@@ -903,6 +924,43 @@ struct ImGui_ImplOSX_ViewportData
 
 @end
 
+// Active: floating, not children of the main window, so they don't move with it. Inactive: children at the normal level,
+// occluded by other apps, and kept above their parent so a click on it to reactivate the app can't cover them.
+static void ImGui_ImplOSX_RestackSecondaryWindows(bool active)
+{
+    ImGui_ImplOSX_Data* bd = ImGui_ImplOSX_GetBackendData();
+    if (bd == nullptr)
+        return;
+
+    NSMutableArray<NSWindow*>* windows = [NSMutableArray array];
+    // Hidden windows are skipped: ordering one would bring it back as an empty window.
+    for (NSWindow* window in NSApp.orderedWindows) // front-to-back
+        if (window != bd->Window && window.isVisible && [window isKindOfClass:[ImGui_ImplOSX_Window class]])
+            [windows addObject:window];
+
+    if (active)
+    {
+        for (NSWindow* window in windows)
+        {
+            if (window.parentWindow != nil)
+                [window.parentWindow removeChildWindow:window];
+            window.level = NSFloatingWindowLevel;
+        }
+        // Front-to-back: each ordered directly above the main window, so the front-most stays on top.
+        for (NSWindow* window in windows)
+            [window orderWindow:NSWindowAbove relativeTo:bd->Window.windowNumber];
+    }
+    else
+    {
+        for (NSWindow* window in windows)
+            window.level = NSNormalWindowLevel;
+        // Back-to-front: each child added above the previous, so the front-most ends up the topmost child.
+        for (NSWindow* window in windows.reverseObjectEnumerator)
+            if (window.parentWindow != bd->Window)
+                [bd->Window addChildWindow:window ordered:NSWindowAbove];
+    }
+}
+
 static void ConvertNSRect(NSRect* r)
 {
     NSRect firstScreenFrame = NSScreen.screens[0].frame;
@@ -931,14 +989,13 @@ static void ImGui_ImplOSX_CreateWindow(ImGuiViewport* viewport)
                                                                  backing:NSBackingStoreBuffered
                                                                    defer:NO
                                                                   screen:screen];
-    if (viewport->Flags & ImGuiViewportFlags_TopMost)
-        [window setLevel:NSFloatingWindowLevel];
-
     window.title = @"Untitled";
     window.opaque = YES;
 
-    // Disable the macOS fade/zoom "appear" animation (a pop on every tear-off).
+    // Disable the macOS fade/zoom "appear" animation (a pop on every tear-off). Tear-offs happen while the app is active:
+    // start floating, ImGui_ImplOSX_RestackSecondaryWindows handles focus changes.
     [window setAnimationBehavior:NSWindowAnimationBehaviorNone];
+    window.level = NSFloatingWindowLevel;
     // A child window is composited with its parent at once; a new top-level window blinks out for a frame.
     // ImGui_ImplOSX_UpdateWindow detaches it once the drag is released.
     [bd->Window addChildWindow:window ordered:NSWindowAbove];
@@ -968,6 +1025,8 @@ static void ImGui_ImplOSX_DestroyWindow(ImGuiViewport* viewport)
         NSWindow* window = vd->Window;
         if (window != nil && vd->WindowOwned)
         {
+            if (window.parentWindow != nil)
+                [window.parentWindow removeChildWindow:window];
             window.contentView = nil;
             window.contentViewController = nil;
             [window orderOut:nil];
@@ -1001,9 +1060,11 @@ static void ImGui_ImplOSX_UpdateWindow(ImGuiViewport* viewport)
 
     // Detach the child window made by ImGui_ImplOSX_CreateWindow once on screen and the drag is released.
     // This runs from the creation frame, before Platform_ShowWindow: detaching earlier brings the blink back.
-    if (vd->Window.parentWindow == bd->Window && [NSEvent pressedMouseButtons] == 0
+    if (vd->Window.parentWindow == bd->Window && NSApp.active && [NSEvent pressedMouseButtons] == 0
         && (vd->Window.occlusionState & NSWindowOcclusionStateVisible) != 0) {
         [bd->Window removeChildWindow:vd->Window];
+        vd->Window.level = NSFloatingWindowLevel;
+        [vd->Window orderWindow:NSWindowAbove relativeTo:bd->Window.windowNumber];
     }
 }
 

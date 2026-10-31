@@ -276,6 +276,8 @@ Docking+Viewports Branch:
     so their contents don't lag behind the window frame. (#9549) [@ahmidou]
   - OSX: disabled the window appear animation when creating secondary viewport windows. (#9549) [@ahmidou]
   - OSX: fixed a torn-off viewport window disappearing for one frame after its creation. (#9549) [@ahmidou]
+  - OSX: secondary viewport windows stay above the main window while the application is active,
+    and are occluded with it by other applications when inactive. (#9549) [@ahmidou]
 
 -----------------------------------------------------------------------
  VERSION 1.93.0 (Released 2026-10-14)
