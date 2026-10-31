@@ -1,4 +1,6 @@
-// Dear ImGui: standalone example application for OSX + Metal.
+// Dear ImGui: standalone example application for OSX + Metal 4.
+// Uses CAMetalLayer directly (instead of MTKView) for glitch-free resizing.
+// Based on Tristan Hume's MetalLayerView pattern with presentsWithTransaction.
 
 // Learn about Dear ImGui:
 // - FAQ                  https://dearimgui.com/faq
@@ -10,17 +12,161 @@
 
 #if TARGET_OS_OSX
 #import <Cocoa/Cocoa.h>
+#import <CoreVideo/CoreVideo.h>
 #else
 #import <UIKit/UIKit.h>
 #endif
 
 #import <Metal/Metal.h>
-#import <MetalKit/MetalKit.h>
+#import <QuartzCore/CAMetalLayer.h>
 
 #include "imgui.h"
 #include "imgui_impl_metal4.h"
 #if TARGET_OS_OSX
 #include "imgui_impl_osx.h"
+#endif
+
+//-----------------------------------------------------------------------------------
+// MetalLayerView
+//-----------------------------------------------------------------------------------
+
+typedef void (^RenderCallback)(CAMetalLayer* layer, CGSize viewSize, CGFloat scaleFactor);
+
+#if TARGET_OS_OSX
+
+@interface MetalLayerView : NSView <CALayerDelegate>
+@property (nonatomic, strong) CAMetalLayer* metalLayer;
+@property (nonatomic, copy) RenderCallback renderCallback;
+@end
+
+@implementation MetalLayerView
+
+-(instancetype)initWithFrame:(NSRect)frame device:(id<MTLDevice>)device
+{
+    self = [super initWithFrame:frame];
+    if (self)
+    {
+        self.wantsLayer = YES;
+        self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
+        self.layerContentsPlacement = NSViewLayerContentsPlacementScaleAxesIndependently;
+
+        _metalLayer = (CAMetalLayer*)self.layer;
+        _metalLayer.device = device;
+        _metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        _metalLayer.delegate = self;
+        _metalLayer.allowsNextDrawableTimeout = NO;
+        _metalLayer.autoresizingMask = kCALayerHeightSizable | kCALayerWidthSizable;
+        _metalLayer.needsDisplayOnBoundsChange = YES;
+        // Only during a live resize, see renderWithLayer:
+        _metalLayer.presentsWithTransaction = NO;
+    }
+    return self;
+}
+
+-(CALayer*)makeBackingLayer
+{
+    CAMetalLayer* layer = [CAMetalLayer layer];
+    return layer;
+}
+
+-(BOOL)wantsUpdateLayer { return YES; }
+
+-(void)setFrameSize:(NSSize)newSize
+{
+    [super setFrameSize:newSize];
+    _metalLayer.drawableSize = [self convertSizeToBacking:newSize];
+}
+
+-(void)viewDidChangeBackingProperties
+{
+    [super viewDidChangeBackingProperties];
+    if (self.window)
+    {
+        _metalLayer.contentsScale = self.window.backingScaleFactor;
+        // A scale change with no size change doesn't call setFrameSize:
+        _metalLayer.drawableSize = [self convertSizeToBacking:self.bounds.size];
+    }
+}
+
+-(void)displayLayer:(CALayer*)layer
+{
+    if (_renderCallback)
+    {
+        CGFloat scale = self.window.backingScaleFactor ?: NSScreen.mainScreen.backingScaleFactor;
+        _renderCallback(_metalLayer, self.bounds.size, scale);
+    }
+}
+
+@end
+
+#else // iOS
+
+@interface MetalLayerView : UIView
+@property (nonatomic, strong) CAMetalLayer* metalLayer;
+@property (nonatomic, copy) RenderCallback renderCallback;
+@property (nonatomic, strong) CADisplayLink* displayLink;
+@end
+
+@implementation MetalLayerView
+
++(Class)layerClass
+{
+    return [CAMetalLayer class];
+}
+
+-(instancetype)initWithFrame:(CGRect)frame device:(id<MTLDevice>)device
+{
+    self = [super initWithFrame:frame];
+    if (self)
+    {
+        _metalLayer = (CAMetalLayer*)self.layer;
+        _metalLayer.device = device;
+        _metalLayer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        _metalLayer.framebufferOnly = YES;
+        self.contentScaleFactor = UIScreen.mainScreen.scale;
+        _metalLayer.drawableSize = CGSizeMake(frame.size.width * self.contentScaleFactor,
+                                               frame.size.height * self.contentScaleFactor);
+    }
+    return self;
+}
+
+-(void)layoutSubviews
+{
+    [super layoutSubviews];
+    _metalLayer.drawableSize = CGSizeMake(self.bounds.size.width * self.contentScaleFactor,
+                                           self.bounds.size.height * self.contentScaleFactor);
+}
+
+-(void)startDisplayLink
+{
+    _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkFired:)];
+    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+}
+
+-(void)stopDisplayLink
+{
+    [_displayLink invalidate];
+    _displayLink = nil;
+}
+
+-(void)displayLinkFired:(CADisplayLink*)link
+{
+    if (_renderCallback)
+    {
+        CGFloat scale = self.contentScaleFactor;
+        _renderCallback(_metalLayer, self.bounds.size, scale);
+    }
+}
+
+@end
+
+#endif
+
+//-----------------------------------------------------------------------------------
+// AppViewController
+//-----------------------------------------------------------------------------------
+
+#if TARGET_OS_OSX
 @interface AppViewController : NSViewController<NSWindowDelegate>
 @end
 #else
@@ -28,23 +174,22 @@
 @end
 #endif
 
-@interface AppViewController () <MTKViewDelegate>
-@property (nonatomic, readonly) MTKView *mtkView;
-@property (nonatomic, strong) id <MTLDevice> device;
-@property (nonatomic, strong) id <MTL4CommandQueue> commandQueue;
+@interface AppViewController ()
+@property (nonatomic, strong) MetalLayerView* metalView;
+@property (nonatomic, strong) id<MTLDevice> device;
+@property (nonatomic, strong) id<MTL4CommandQueue> commandQueue;
 @property (nonatomic, strong) NSArray<id<MTL4CommandAllocator>>* commandAllocators;
 @property (nonatomic, strong) id<MTLSharedEvent> frameEvent;
 @property (nonatomic, assign) uint64_t frameValue;
 @property (nonatomic, strong) dispatch_semaphore_t inFlightSemaphore;
 @property (nonatomic, strong) MTLSharedEventListener* frameListener;
 @property (nonatomic, assign) uint64_t frameCount;
+#if TARGET_OS_OSX
+@property (nonatomic, assign) CVDisplayLinkRef displayLink;
+#endif
 @end
 
 #define FRAMES_IN_FLIGHT 2
-
-//-----------------------------------------------------------------------------------
-// AppViewController
-//-----------------------------------------------------------------------------------
 
 @implementation AppViewController
 
@@ -123,47 +268,76 @@
     return self;
 }
 
--(MTKView *)mtkView
-{
-    return (MTKView *)self.view;
-}
-
 -(void)loadView
 {
-    self.view = [[MTKView alloc] initWithFrame:CGRectMake(0, 0, 1200, 800)];
+#if TARGET_OS_OSX
+    self.metalView = [[MetalLayerView alloc] initWithFrame:CGRectMake(0, 0, 1200, 800) device:self.device];
+#else
+    self.metalView = [[MetalLayerView alloc] initWithFrame:UIScreen.mainScreen.bounds device:self.device];
+#endif
+    self.view = self.metalView;
 }
 
 -(void)viewDidLoad
 {
     [super viewDidLoad];
 
-    self.mtkView.device = self.device;
-    self.mtkView.delegate = self;
-
 #if TARGET_OS_OSX
     ImGui_ImplOSX_Init(self.view);
 #endif
+
+    __weak AppViewController* weakSelf = self;
+    self.metalView.renderCallback = ^(CAMetalLayer* layer, CGSize viewSize, CGFloat scaleFactor) {
+        [weakSelf renderWithLayer:layer viewSize:viewSize scaleFactor:scaleFactor];
+    };
+
+#if TARGET_OS_OSX
+    CVDisplayLinkCreateWithActiveCGDisplays(&_displayLink);
+    CVDisplayLinkSetOutputCallback(_displayLink, &displayLinkCallback, (__bridge void*)self.metalView);
+    CVDisplayLinkStart(_displayLink);
+#else
+    [self.metalView startDisplayLink];
+#endif
 }
 
--(void)drawInMTKView:(MTKView*)view
+#if TARGET_OS_OSX
+static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
+                                     const CVTimeStamp* now,
+                                     const CVTimeStamp* outputTime,
+                                     CVOptionFlags flagsIn,
+                                     CVOptionFlags* flagsOut,
+                                     void* context)
+{
+    MetalLayerView* view = (__bridge MetalLayerView*)context;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // During a live resize AppKit redraws the layer in its resize transaction. A redraw from here would present
+        // in a transaction that never commits and starve the drawable pool.
+        if (!view.inLiveResize)
+            [view setNeedsDisplay:YES];
+    });
+    return kCVReturnSuccess;
+}
+#endif
+
+-(void)renderWithLayer:(CAMetalLayer*)layer viewSize:(CGSize)viewSize scaleFactor:(CGFloat)scaleFactor
 {
     dispatch_semaphore_wait(self.inFlightSemaphore, DISPATCH_TIME_FOREVER);
     NSUInteger slot = self.frameCount % FRAMES_IN_FLIGHT;
     self.frameCount++;
 
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize.x = view.bounds.size.width;
-    io.DisplaySize.y = view.bounds.size.height;
+    io.DisplaySize.x = viewSize.width;
+    io.DisplaySize.y = viewSize.height;
+    io.DisplayFramebufferScale = ImVec2(scaleFactor, scaleFactor);
 
 #if TARGET_OS_OSX
-    CGFloat framebufferScale = view.window.screen.backingScaleFactor ?: NSScreen.mainScreen.backingScaleFactor;
-#else
-    CGFloat framebufferScale = view.window.screen.scale ?: UIScreen.mainScreen.scale;
+    // Present in AppKit's resize transaction during a live resize, so the content follows the window frame
+    // (see displayLinkCallback). Async otherwise, to not stall every frame.
+    layer.presentsWithTransaction = self.metalView.inLiveResize;
 #endif
-    io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
 
-    MTL4RenderPassDescriptor* renderPassDescriptor = view.currentMTL4RenderPassDescriptor;
-    if (renderPassDescriptor == nil)
+    id<CAMetalDrawable> drawable = [layer nextDrawable];
+    if (!drawable)
     {
         // Give back the slot taken above, or a later wait deadlocks.
         dispatch_semaphore_signal(self.inFlightSemaphore);
@@ -174,11 +348,16 @@
     id<MTL4CommandBuffer> commandBuffer = [self.device newCommandBuffer];
     [commandBuffer beginCommandBufferWithAllocator:self.commandAllocators[slot]];
 
+    MTL4RenderPassDescriptor* renderPassDescriptor = [[MTL4RenderPassDescriptor alloc] init];
+    renderPassDescriptor.colorAttachments[0].texture = drawable.texture;
+    renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionClear;
+    renderPassDescriptor.colorAttachments[0].storeAction = MTLStoreActionStore;
+
     // Start the Dear ImGui frame
     ImGui_ImplMetal4_NewFrame(renderPassDescriptor, (int)slot);
 
 #if TARGET_OS_OSX
-    ImGui_ImplOSX_NewFrame(view);
+    ImGui_ImplOSX_NewFrame(self.view);
 #endif
     ImGui::NewFrame();
 
@@ -234,13 +413,13 @@
     ImGui_ImplMetal4_RenderDrawData(draw_data, commandBuffer, renderEncoder);
     [renderEncoder popDebugGroup];
     [renderEncoder endEncoding];
+    [commandBuffer endCommandBuffer];
 
     // Present
-    [commandBuffer endCommandBuffer];
-    [self.commandQueue waitForDrawable:view.currentDrawable];
+    [self.commandQueue waitForDrawable:drawable];
     [self.commandQueue commit:&commandBuffer count:1];
-    [self.commandQueue signalDrawable:view.currentDrawable];
-    [view.currentDrawable present];
+    [self.commandQueue signalDrawable:drawable];
+    [drawable present];
 
     // Update and Render additional Platform Windows
     if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
@@ -258,8 +437,29 @@
     }];
 }
 
--(void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size
+-(void)shutdown
 {
+#if TARGET_OS_OSX
+    if (_displayLink)
+    {
+        CVDisplayLinkStop(_displayLink);
+        CVDisplayLinkRelease(_displayLink);
+        _displayLink = NULL;
+    }
+#else
+    [self.metalView stopDisplayLink];
+#endif
+
+    ImGui_ImplMetal4_Shutdown();
+#if TARGET_OS_OSX
+    ImGui_ImplOSX_Shutdown();
+#endif
+    ImGui::DestroyContext();
+}
+
+-(void)dealloc
+{
+    [self shutdown];
 }
 
 //-----------------------------------------------------------------------------------
@@ -268,17 +468,16 @@
 
 #if TARGET_OS_OSX
 
-- (void)viewWillAppear
+-(void)viewWillAppear
 {
     [super viewWillAppear];
     self.view.window.delegate = self;
 }
 
-- (void)windowWillClose:(NSNotification *)notification
+-(void)windowWillClose:(NSNotification *)notification
 {
-    ImGui_ImplMetal4_Shutdown();
-    ImGui_ImplOSX_Shutdown();
-    ImGui::DestroyContext();
+    // Quit, or torn-off viewport windows stay behind (as in the GLFW example).
+    [NSApp terminate:nil];
 }
 
 #else
