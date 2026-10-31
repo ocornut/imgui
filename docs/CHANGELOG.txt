@@ -275,6 +275,7 @@ Docking+Viewports Branch:
   - Metal, Metal4: present secondary viewports in a transaction on the frame they are resized,
     so their contents don't lag behind the window frame. (#9549) [@ahmidou]
   - OSX: disabled the window appear animation when creating secondary viewport windows. (#9549) [@ahmidou]
+  - OSX: fixed a torn-off viewport window disappearing for one frame after its creation. (#9549) [@ahmidou]
 
 -----------------------------------------------------------------------
  VERSION 1.93.0 (Released 2026-10-14)
