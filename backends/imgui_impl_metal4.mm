@@ -914,6 +914,7 @@ struct ImGuiViewportDataMetal
     MTL4RenderPassDescriptor*   RenderPassDescriptor;
     void*                       Handle = nullptr;
     bool                        FirstFrame = true;
+    bool                        PendingResizePresent = false;
 };
 
 void ImGui_ImplMetal4_SetDisplaySyncEnabled(bool enabled)
@@ -968,6 +969,7 @@ static void ImGui_ImplMetal_SetWindowSize(ImGuiViewport* viewport, ImVec2 size)
 {
     ImGuiViewportDataMetal* data = (ImGuiViewportDataMetal*)viewport->RendererUserData;
     data->MetalLayer.drawableSize = MakeScaledSize(CGSizeMake(size.x, size.y), data->MetalLayer.contentsScale);
+    data->PendingResizePresent = true;
 }
 
 static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
@@ -996,6 +998,11 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     CGSize want_size = MakeScaledSize(window.contentView.bounds.size, fb_scale);
     if (!CGSizeEqualToSize(data->MetalLayer.drawableSize, want_size))
         data->MetalLayer.drawableSize = want_size;
+    // Present in a transaction on frames the window is resized, so the content follows its new size (async otherwise,
+    // to not stall). Safe here: secondary viewports render inside the main frame's transaction, which commits each frame.
+    bool resizing = data->PendingResizePresent;
+    data->PendingResizePresent = false;
+    data->MetalLayer.presentsWithTransaction = resizing;
 #endif
 
     id <CAMetalDrawable> drawable = [data->MetalLayer nextDrawable];

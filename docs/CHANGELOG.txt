@@ -272,6 +272,8 @@ Docking+Viewports Branch:
     - make secondary viewport drawable resources resident before rendering.
     - fixed `ImGui_ImplMetal4_NewFrame()` waiting forever when using more than one frame
       in flight, once a secondary viewport has been rendered. (#9621, #9624) [@lailoken]
+  - Metal, Metal4: present secondary viewports in a transaction on the frame they are resized,
+    so their contents don't lag behind the window frame. (#9549) [@ahmidou]
 
 -----------------------------------------------------------------------
  VERSION 1.93.0 (Released 2026-10-14)
