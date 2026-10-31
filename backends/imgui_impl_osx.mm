@@ -937,6 +937,9 @@ static void ImGui_ImplOSX_CreateWindow(ImGuiViewport* viewport)
     window.title = @"Untitled";
     window.opaque = YES;
 
+    // Disable the macOS fade/zoom "appear" animation (a pop on every tear-off).
+    [window setAnimationBehavior:NSWindowAnimationBehaviorNone];
+
     KeyEventResponder* view = [[KeyEventResponder alloc] initWithFrame:rect];
     if (floor(NSAppKitVersionNumber) > NSAppKitVersionNumber10_6 && ceil(NSAppKitVersionNumber) < NSAppKitVersionNumber10_15)
     {

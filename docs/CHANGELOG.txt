@@ -274,6 +274,7 @@ Docking+Viewports Branch:
       in flight, once a secondary viewport has been rendered. (#9621, #9624) [@lailoken]
   - Metal, Metal4: present secondary viewports in a transaction on the frame they are resized,
     so their contents don't lag behind the window frame. (#9549) [@ahmidou]
+  - OSX: disabled the window appear animation when creating secondary viewport windows. (#9549) [@ahmidou]
 
 -----------------------------------------------------------------------
  VERSION 1.93.0 (Released 2026-10-14)
