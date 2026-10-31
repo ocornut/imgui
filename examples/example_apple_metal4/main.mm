@@ -32,7 +32,12 @@
 @property (nonatomic, readonly) MTKView *mtkView;
 @property (nonatomic, strong) id <MTLDevice> device;
 @property (nonatomic, strong) id <MTL4CommandQueue> commandQueue;
-@property (nonatomic, strong) id <MTL4CommandAllocator> commandAllocator;
+@property (nonatomic, strong) NSArray<id<MTL4CommandAllocator>>* commandAllocators;
+@property (nonatomic, strong) id<MTLSharedEvent> frameEvent;
+@property (nonatomic, assign) uint64_t frameValue;
+@property (nonatomic, strong) dispatch_semaphore_t inFlightSemaphore;
+@property (nonatomic, strong) MTLSharedEventListener* frameListener;
+@property (nonatomic, assign) uint64_t frameCount;
 @end
 
 #define FRAMES_IN_FLIGHT 2
@@ -49,7 +54,20 @@
 
     _device = MTLCreateSystemDefaultDevice();
     _commandQueue = [_device newMTL4CommandQueue];
-    _commandAllocator = [_device newCommandAllocator];
+
+    NSMutableArray<id<MTL4CommandAllocator>>* commandAllocators = [NSMutableArray array];
+    for (NSUInteger i = 0; i < FRAMES_IN_FLIGHT; i++)
+        [commandAllocators addObject:[_device newCommandAllocator]];
+    _commandAllocators = commandAllocators;
+
+    _frameEvent = [_device newSharedEvent];
+    _frameValue = 0;
+    _frameCount = 0;
+
+    // Keeps the CPU at most FRAMES_IN_FLIGHT frames ahead of the GPU, so per-frame resources can be reused.
+    dispatch_queue_t listenerQueue = dispatch_queue_create("imgui.metal4.frameListener", DISPATCH_QUEUE_SERIAL);
+    _frameListener = [[MTLSharedEventListener alloc] initWithDispatchQueue:listenerQueue];
+    _inFlightSemaphore = dispatch_semaphore_create(FRAMES_IN_FLIGHT);
 
     if (!self.device)
     {
@@ -129,6 +147,10 @@
 
 -(void)drawInMTKView:(MTKView*)view
 {
+    dispatch_semaphore_wait(self.inFlightSemaphore, DISPATCH_TIME_FOREVER);
+    NSUInteger slot = self.frameCount % FRAMES_IN_FLIGHT;
+    self.frameCount++;
+
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize.x = view.bounds.size.width;
     io.DisplaySize.y = view.bounds.size.height;
@@ -139,25 +161,22 @@
     CGFloat framebufferScale = view.window.screen.scale ?: UIScreen.mainScreen.scale;
 #endif
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
-    [self.commandAllocator reset];
-
-    id<MTL4CommandBuffer> commandBuffer = [self.device newCommandBuffer];
-    [commandBuffer beginCommandBufferWithAllocator:self.commandAllocator];
 
     MTL4RenderPassDescriptor* renderPassDescriptor = view.currentMTL4RenderPassDescriptor;
     if (renderPassDescriptor == nil)
     {
-        [commandBuffer endCommandBuffer];
-        [self.commandQueue commit:&commandBuffer count:1];
+        // Give back the slot taken above, or a later wait deadlocks.
+        dispatch_semaphore_signal(self.inFlightSemaphore);
         return;
     }
 
+    [self.commandAllocators[slot] reset];
+    id<MTL4CommandBuffer> commandBuffer = [self.device newCommandBuffer];
+    [commandBuffer beginCommandBufferWithAllocator:self.commandAllocators[slot]];
+
     // Start the Dear ImGui frame
-    static int frameIndex = 0;
-    ImGui_ImplMetal4_NewFrame(renderPassDescriptor, frameIndex);
-    frameIndex++;
-    frameIndex = (frameIndex + 1) % FRAMES_IN_FLIGHT;
-    
+    ImGui_ImplMetal4_NewFrame(renderPassDescriptor, (int)slot);
+
 #if TARGET_OS_OSX
     ImGui_ImplOSX_NewFrame(view);
 #endif
@@ -229,6 +248,14 @@
         ImGui::UpdatePlatformWindows();
         ImGui::RenderPlatformWindowsDefault();
     }
+
+    // Free the slot once the frame's GPU work, secondary viewports included, is done (capture the semaphore, not self).
+    uint64_t v = ++self.frameValue;
+    [self.commandQueue signalEvent:self.frameEvent value:v];
+    dispatch_semaphore_t sema = self.inFlightSemaphore;
+    [self.frameEvent notifyListener:self.frameListener atValue:v block:^(id<MTLSharedEvent>, uint64_t){
+        dispatch_semaphore_signal(sema);
+    }];
 }
 
 -(void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size

@@ -222,6 +222,9 @@ Other Changes:
   - Renamed various helper batch files from `build_win32.bat` to `build_win.bat`
     to reflect that they can also build X64 or ARM64, given the right environment.
     Made the script detect the environment when needed (e.g. to specify library path).
+  - Apple+Metal4: fixed frames in flight: the index passed to `ImGui_ImplMetal4_NewFrame()`
+    was always 0 and the single command allocator was reset without waiting for the GPU.
+    Now rotates slots, uses one allocator per slot and waits for the slot's previous frame. (#9549) [@ahmidou]
 - Backends:
   - DirectX9: pre-transforming vertices and using `D3DFVF_XYZRHW` vertex format, largely
     increasing performances when in `D3DCREATE_SOFTWARE_VERTEXPROCESSING` mode. (#9628)
