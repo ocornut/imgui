@@ -225,6 +225,9 @@ Other Changes:
   - Apple+Metal4: fixed frames in flight: the index passed to `ImGui_ImplMetal4_NewFrame()`
     was always 0 and the single command allocator was reset without waiting for the GPU.
     Now rotates slots, uses one allocator per slot and waits for the slot's previous frame. (#9549) [@ahmidou]
+  - Apple+Metal, Apple+Metal4: replaced MTKView with a CAMetalLayer-backed view redrawn by a display link,
+    fixing contents stuttering while resizing the window. Renders at the display refresh
+    rate instead of MTKView's default 60 FPS. Closing the main window quits. (#9549) [@ahmidou]
 - Backends:
   - DirectX9: pre-transforming vertices and using `D3DFVF_XYZRHW` vertex format, largely
     increasing performances when in `D3DCREATE_SOFTWARE_VERTEXPROCESSING` mode. (#9628)
