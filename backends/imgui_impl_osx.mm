@@ -929,7 +929,7 @@ static void ImGui_ImplOSX_CreateWindow(ImGuiViewport* viewport)
     NSWindow* window = [[ImGui_ImplOSX_Window alloc] initWithContentRect:rect
                                                                styleMask:styleMask
                                                                  backing:NSBackingStoreBuffered
-                                                                   defer:YES
+                                                                   defer:NO
                                                                   screen:screen];
     if (viewport->Flags & ImGuiViewportFlags_TopMost)
         [window setLevel:NSFloatingWindowLevel];
@@ -939,6 +939,9 @@ static void ImGui_ImplOSX_CreateWindow(ImGuiViewport* viewport)
 
     // Disable the macOS fade/zoom "appear" animation (a pop on every tear-off).
     [window setAnimationBehavior:NSWindowAnimationBehaviorNone];
+    // A child window is composited with its parent at once; a new top-level window blinks out for a frame.
+    // ImGui_ImplOSX_UpdateWindow detaches it once the drag is released.
+    [bd->Window addChildWindow:window ordered:NSWindowAbove];
 
     KeyEventResponder* view = [[KeyEventResponder alloc] initWithFrame:rect];
     if (floor(NSAppKitVersionNumber) > NSAppKitVersionNumber10_6 && ceil(NSAppKitVersionNumber) < NSAppKitVersionNumber10_15)
@@ -986,6 +989,22 @@ static void ImGui_ImplOSX_ShowWindow(ImGuiViewport* viewport)
         [vd->Window makeKeyAndOrderFront:nil];
 
     [vd->Window setIsVisible:YES];
+}
+
+static void ImGui_ImplOSX_UpdateWindow(ImGuiViewport* viewport)
+{
+    ImGui_ImplOSX_Data* bd = ImGui_ImplOSX_GetBackendData();
+    ImGui_ImplOSX_ViewportData* vd = (ImGui_ImplOSX_ViewportData*)viewport->PlatformUserData;
+    if (vd == nullptr || vd->Window == nil || bd->Window == nil) {
+        return;
+    }
+
+    // Detach the child window made by ImGui_ImplOSX_CreateWindow once on screen and the drag is released.
+    // This runs from the creation frame, before Platform_ShowWindow: detaching earlier brings the blink back.
+    if (vd->Window.parentWindow == bd->Window && [NSEvent pressedMouseButtons] == 0
+        && (vd->Window.occlusionState & NSWindowOcclusionStateVisible) != 0) {
+        [bd->Window removeChildWindow:vd->Window];
+    }
 }
 
 static ImVec2 ImGui_ImplOSX_GetWindowPos(ImGuiViewport* viewport)
@@ -1124,6 +1143,7 @@ static void ImGui_ImplOSX_InitMultiViewportSupport()
     platform_io.Platform_CreateWindow = ImGui_ImplOSX_CreateWindow;
     platform_io.Platform_DestroyWindow = ImGui_ImplOSX_DestroyWindow;
     platform_io.Platform_ShowWindow = ImGui_ImplOSX_ShowWindow;
+    platform_io.Platform_UpdateWindow = ImGui_ImplOSX_UpdateWindow;
     platform_io.Platform_SetWindowPos = ImGui_ImplOSX_SetWindowPos;
     platform_io.Platform_GetWindowPos = ImGui_ImplOSX_GetWindowPos;
     platform_io.Platform_SetWindowSize = ImGui_ImplOSX_SetWindowSize;
