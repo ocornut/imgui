@@ -29,6 +29,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
 //  2026-03-25: Mouse cursor is properly restored if changed by user app/code while using glfwSetInputMode(..., GLFW_CURSOR_DISABLED) or ImGuiConfigFlags_NoMouseCursorChange. Amend change from 2025-12-10.
 //  2026-02-10: Try to set IMGUI_IMPL_GLFW_DISABLE_X11 / IMGUI_IMPL_GLFW_DISABLE_WAYLAND automatically if corresponding headers are not accessible. (#9225)
@@ -179,6 +180,7 @@
 #define GLFW_HAS_GETKEYNAME             (GLFW_VERSION_COMBINED >= 3200) // 3.2+ glfwGetKeyName()
 #define GLFW_HAS_GETERROR               (GLFW_VERSION_COMBINED >= 3300) // 3.3+ glfwGetError()
 #define GLFW_HAS_GETPLATFORM            (GLFW_VERSION_COMBINED >= 3400) // 3.4+ glfwGetPlatform()
+#define GLFW_HAS_LOCK_KEY_MODS          (GLFW_VERSION_COMBINED >= 3300) // 3.3+ GLFW_LOCK_KEY_MODS, GLFW_MOD_NUM_LOCK
 
 // Map GLFWWindow* to ImGuiContext*.
 // - Would be simpler if we could use glfwSetWindowUserPointer()/glfwGetWindowUserPointer(), but this is a single and shared resource.
@@ -274,9 +276,19 @@ static bool ImGui_ImplGlfw_IsWayland()
 }
 
 // Not static, to allow third-party code to use that if they want to (but undocumented)
-ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode);
-ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode)
+ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(GLFWwindow* window, int keycode, int scancode, int mods);
+ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(GLFWwindow* window, int keycode, int scancode, int mods)
 {
+#if GLFW_HAS_LOCK_KEY_MODS && !defined(__APPLE__)
+    // GLFW reports keypad keys as such regardless of the NumLock state (see https://github.com/glfw/glfw/issues/946).
+    // If the application enabled GLFW_LOCK_KEY_MODS we can tell when NumLock is off, and submit the navigation keys
+    // that the keypad keys then act as. Note that macOS has no NumLock and GLFW never reports GLFW_MOD_NUM_LOCK there. (#9627)
+    const bool numlock = ((keycode >= GLFW_KEY_KP_0 && keycode <= GLFW_KEY_KP_EQUAL) && glfwGetInputMode(window, GLFW_LOCK_KEY_MODS)) ? (mods && GLFW_MOD_NUM_LOCK) : true;
+#else
+    const bool numlock = true;
+    IM_UNUSED(mods);
+    IM_UNUSED(window);
+#endif
     IM_UNUSED(scancode);
     switch (keycode)
     {
@@ -313,17 +325,17 @@ ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode)
         case GLFW_KEY_NUM_LOCK: return ImGuiKey_NumLock;
         case GLFW_KEY_PRINT_SCREEN: return ImGuiKey_PrintScreen;
         case GLFW_KEY_PAUSE: return ImGuiKey_Pause;
-        case GLFW_KEY_KP_0: return ImGuiKey_Keypad0;
-        case GLFW_KEY_KP_1: return ImGuiKey_Keypad1;
-        case GLFW_KEY_KP_2: return ImGuiKey_Keypad2;
-        case GLFW_KEY_KP_3: return ImGuiKey_Keypad3;
-        case GLFW_KEY_KP_4: return ImGuiKey_Keypad4;
-        case GLFW_KEY_KP_5: return ImGuiKey_Keypad5;
-        case GLFW_KEY_KP_6: return ImGuiKey_Keypad6;
-        case GLFW_KEY_KP_7: return ImGuiKey_Keypad7;
-        case GLFW_KEY_KP_8: return ImGuiKey_Keypad8;
-        case GLFW_KEY_KP_9: return ImGuiKey_Keypad9;
-        case GLFW_KEY_KP_DECIMAL: return ImGuiKey_KeypadDecimal;
+        case GLFW_KEY_KP_0: return numlock ? ImGuiKey_Keypad0 : ImGuiKey_Insert;
+        case GLFW_KEY_KP_1: return numlock ? ImGuiKey_Keypad1 : ImGuiKey_End;
+        case GLFW_KEY_KP_2: return numlock ? ImGuiKey_Keypad2 : ImGuiKey_DownArrow;
+        case GLFW_KEY_KP_3: return numlock ? ImGuiKey_Keypad3 : ImGuiKey_PageDown;
+        case GLFW_KEY_KP_4: return numlock ? ImGuiKey_Keypad4 : ImGuiKey_LeftArrow;
+        case GLFW_KEY_KP_5: return numlock ? ImGuiKey_Keypad5 : ImGuiKey_None;
+        case GLFW_KEY_KP_6: return numlock ? ImGuiKey_Keypad6 : ImGuiKey_RightArrow;
+        case GLFW_KEY_KP_7: return numlock ? ImGuiKey_Keypad7 : ImGuiKey_Home;
+        case GLFW_KEY_KP_8: return numlock ? ImGuiKey_Keypad8 : ImGuiKey_UpArrow;
+        case GLFW_KEY_KP_9: return numlock ? ImGuiKey_Keypad9 : ImGuiKey_PageUp;
+        case GLFW_KEY_KP_DECIMAL: return numlock ? ImGuiKey_KeypadDecimal : ImGuiKey_Delete;
         case GLFW_KEY_KP_DIVIDE: return ImGuiKey_KeypadDivide;
         case GLFW_KEY_KP_MULTIPLY: return ImGuiKey_KeypadMultiply;
         case GLFW_KEY_KP_SUBTRACT: return ImGuiKey_KeypadSubtract;
@@ -493,7 +505,7 @@ void ImGui_ImplGlfw_KeyCallback(GLFWwindow* window, int keycode, int scancode, i
 
     keycode = ImGui_ImplGlfw_TranslateUntranslatedKey(keycode, scancode);
 
-    ImGuiKey imgui_key = ImGui_ImplGlfw_KeyToImGuiKey(keycode, scancode);
+    ImGuiKey imgui_key = ImGui_ImplGlfw_KeyToImGuiKey(window, keycode, scancode, mods);
     io.AddKeyEvent(imgui_key, (action == GLFW_PRESS));
     io.SetKeyEventNativeData(imgui_key, keycode, scancode); // To support legacy indexing (<1.87 user code)
 }
