@@ -1500,7 +1500,7 @@ static void             UpdateFontsEndFrame();
 static void             UpdateTexturesNewFrame();
 static void             UpdateTexturesEndFrame();
 static void             UpdateSettings();
-static int              UpdateWindowManualResize(ImGuiWindow* window, int resize_border_mask, int* border_hovered, int* border_held, int resize_grip_count, ImU32 resize_grip_col[4], const ImRect& visibility_rect);
+static int              UpdateWindowManualResize(ImGuiWindow* window, int resize_border_mask, int resize_grip_count, ImU32 resize_grip_col[4], const ImRect& visibility_rect);
 static void             RenderWindowOuterBorders(ImGuiWindow* window);
 static void             RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar_rect, bool title_bar_is_highlight, bool handle_borders_and_resize_grips, int resize_grip_count, const ImU32 resize_grip_col[4], float resize_grip_draw_size);
 static void             RenderWindowTitleBarContents(ImGuiWindow* window, const ImRect& title_bar_rect, const char* name, bool* p_open);
@@ -7150,7 +7150,7 @@ ImGuiID ImGui::GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir)
 
 // Handle resize for: Resize Grips, Borders, Gamepad
 // Return true when using auto-fit (double-click on resize grip)
-static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_border_mask, int* border_hovered, int* border_held, int resize_grip_count, ImU32 resize_grip_col[4], const ImRect& visibility_rect)
+static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_border_mask, int resize_grip_count, ImU32 resize_grip_col[4], const ImRect& visibility_rect)
 {
     ImGuiContext& g = *GImGui;
     ImGuiWindowFlags flags = window->Flags;
@@ -7294,9 +7294,9 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_borde
                 CalcResizePosSizeForLocation(window, border_target, ImMin(def.SegmentN1, def.SegmentN2), def.ResizePivotN, 1 << axis, &pos_target, &size_target);
         }
         if (hovered)
-            *border_hovered = border_n;
+            window->ResizeHandleHovered = (signed char)border_n;
         if (held)
-            *border_held = border_n;
+            window->ResizeHandleHeld = (signed char)border_n;
     }
     PopID();
 
@@ -7348,8 +7348,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_borde
         MarkIniSettingsDirty(window);
 
     // Recalculate next expected border expected coordinates
-    if (*border_held != -1)
-        g.WindowResizeBorderExpectedRect = GetWindowResizeBorderRect(window, *border_held, grip_hover_inner_size, g.WindowsBorderHoverPadding);
+    if (window->ResizeHandleHeld >= 0 && window->ResizeHandleHeld <= 3)
+        g.WindowResizeBorderExpectedRect = GetWindowResizeBorderRect(window, window->ResizeHandleHeld, grip_hover_inner_size, g.WindowsBorderHoverPadding);
 
     return ret_auto_fit_mask;
 }
@@ -7386,10 +7386,12 @@ static void ImGui::RenderWindowOuterBorders(ImGuiWindow* window)
         if (window->ChildFlags & ImGuiChildFlags_ResizeY)
             RenderWindowOuterSingleBorder(window, 3, border_col, border_size);
     }
-    if (window->ResizeBorderHovered != -1 || window->ResizeBorderHeld != -1)
+    const bool border_hovered = window->ResizeHandleHovered >= 0 && window->ResizeHandleHovered <= 3;
+    const bool border_held = window->ResizeHandleHeld >= 0 && window->ResizeHandleHeld <= 3;
+    if (border_hovered || border_held)
     {
-        const int border_n = (window->ResizeBorderHeld != -1) ? window->ResizeBorderHeld : window->ResizeBorderHovered;
-        const ImU32 border_col_resizing = GetColorU32((window->ResizeBorderHeld != -1) ? ImGuiCol_SeparatorActive : ImGuiCol_SeparatorHovered);
+        const int border_n = border_held ? window->ResizeHandleHeld : window->ResizeHandleHovered;
+        const ImU32 border_col_resizing = GetColorU32(border_held ? ImGuiCol_SeparatorActive : ImGuiCol_SeparatorHovered);
         RenderWindowOuterSingleBorder(window, border_n, border_col_resizing, ImMax(2.0f, window->WindowBorderSize)); // Thicker than usual
     }
     if (g.Style.FrameBorderSize > 0 && !(window->Flags & ImGuiWindowFlags_NoTitleBar))
@@ -8087,7 +8089,6 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
 
         // Handle manual resize: Resize Grips, Borders, Gamepad
         // Child windows can only be resized when they have the flags set. The resize grip allows resizing in both directions, so it should appear only if both flags are set.
-        int border_hovered = -1, border_held = -1;
         ImU32 resize_grip_col[4] = {};
         int resize_grip_count;
         if ((flags & ImGuiWindowFlags_ChildWindow) && !(flags & ImGuiWindowFlags_Popup))
@@ -8100,17 +8101,16 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
         else
             resize_border_mask = g.IO.ConfigWindowsResizeFromEdges ? 0x0F : 0x00;
 
+        window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1;
         const float resize_grip_draw_size = IM_TRUNC(ImMax(g.FontSize * 1.10f, window->WindowRounding + 1.0f + g.FontSize * 0.2f));
         if (handle_borders_and_resize_grips && !window->Collapsed)
-            if (int auto_fit_mask = UpdateWindowManualResize(window, resize_border_mask, &border_hovered, &border_held, resize_grip_count, &resize_grip_col[0], visibility_rect))
+            if (int auto_fit_mask = UpdateWindowManualResize(window, resize_border_mask, resize_grip_count, &resize_grip_col[0], visibility_rect))
             {
                 if (auto_fit_mask & (1 << ImGuiAxis_X))
                     use_current_size_for_scrollbar_x = true;
                 if (auto_fit_mask & (1 << ImGuiAxis_Y))
                     use_current_size_for_scrollbar_y = true;
             }
-        window->ResizeBorderHovered = (signed char)border_hovered;
-        window->ResizeBorderHeld = (signed char)border_held;
 
         // SCROLLBAR VISIBILITY
 
