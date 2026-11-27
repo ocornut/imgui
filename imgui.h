@@ -1571,12 +1571,12 @@ enum ImGuiDataType_
 // A cardinal direction
 enum ImGuiDir : int
 {
-    ImGuiDir_None    = -1,
-    ImGuiDir_Left    = 0,
-    ImGuiDir_Right   = 1,
-    ImGuiDir_Up      = 2,
-    ImGuiDir_Down    = 3,
-    ImGuiDir_COUNT
+    ImGuiDir_None       = -1,
+    ImGuiDir_Left       = 0,
+    ImGuiDir_Right      = 1,
+    ImGuiDir_Up         = 2,
+    ImGuiDir_Down       = 3,
+    ImGuiDir_COUNT      = 4,    // [Internal]
 };
 
 // A sorting direction
