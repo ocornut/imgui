@@ -7076,12 +7076,14 @@ static void CalcResizePosSizeForLocation(ImGuiWindow* window, const ImVec2& targ
     const ImVec2 anchor = (pos_anchor.x != FLT_MAX) ? pos_anchor : window->Pos + window->Size * pivot;
 
     // Solve target_pos = anchor + size * (corner_norm - pivot).
-    // Handles coinciding with the position pivot are disabled by UpdateWindowManualResize().
+    // - Handles coinciding with the position pivot are disabled by UpdateWindowManualResize().
+    // - Anchored resizing can amplify floating-point error near a pinned edge (e.g. 299 wide window, pivot 0.5,0.5: pressing right border shouldn't override with 298).
+    //   Round the driven dimensions to pixels before constraints can truncate a value just below an integer.
     ImVec2 size_expected = window->Size;
     if ((resize_axis_mask & 0x01) && corner_norm.x != pivot.x)
-        size_expected.x = (target_pos.x - anchor.x) / (corner_norm.x - pivot.x);
+        size_expected.x = IM_ROUND((target_pos.x - anchor.x) / (corner_norm.x - pivot.x));
     if ((resize_axis_mask & 0x02) && corner_norm.y != pivot.y)
-        size_expected.y = (target_pos.y - anchor.y) / (corner_norm.y - pivot.y);
+        size_expected.y = IM_ROUND((target_pos.y - anchor.y) / (corner_norm.y - pivot.y));
     CalcResizePosSizeAfterConstraint(window, size_expected, resize_axis_mask, anchor, pivot, out_pos, out_size);
 }
 
@@ -7248,6 +7250,9 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         ImGuiID resize_grip_id = window->GetID(resize_grip_n + 4); // == GetWindowResizeCornerID()
         ItemAdd(resize_rect, resize_grip_id, NULL, ImGuiItemFlags_NoNav);
         ButtonBehavior(resize_rect, resize_grip_id, &hovered, &held, ImGuiButtonFlags_FlattenChildren | ImGuiButtonFlags_NoNavFocus);
+        // Account for pixel-rounded positioning in the grab offset, keeping the correction fixed for this drag.
+        if (held && g.ActiveIdIsJustActivated && has_pos_anchor)
+            g.ActiveIdClickOffset += window->Pos - (pos_anchor - window->Size * pos_pivot);
         //GetForegroundDrawList(window)->AddRect(resize_rect.Min, resize_rect.Max, IM_COL32(255, 255, 0, 255));
         if (hovered || held)
             SetMouseCursor((resize_grip_n == 1 || resize_grip_n == 2) ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE);
@@ -7292,6 +7297,9 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         ImGuiID border_id = window->GetID(border_n); // == GetWindowResizeBorderID()
         ItemAdd(border_rect, border_id, NULL, ImGuiItemFlags_NoNav);
         ButtonBehavior(border_rect, border_id, &hovered, &held, ImGuiButtonFlags_FlattenChildren | ImGuiButtonFlags_NoNavFocus);
+        // Account for pixel-rounded positioning in the grab offset, keeping the correction fixed for this drag.
+        if (held && g.ActiveIdIsJustActivated && has_pos_anchor)
+            g.ActiveIdClickOffset[axis] += window->Pos[axis] - (pos_anchor[axis] - window->Size[axis] * pos_pivot[axis]);
         //GetForegroundDrawList(window)->AddRect(border_rect.Min, border_rect.Max, IM_COL32(255, 255, 0, 255));
         if (hovered && g.HoveredIdTimer <= WINDOWS_RESIZE_FROM_EDGES_FEEDBACK_TIMER)
             hovered = false;
@@ -7332,7 +7340,10 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             if ((window->Flags & ImGuiWindowFlags_ChildWindow) && memcmp(&g.WindowResizeBorderExpectedRect, &border_rect, sizeof(ImRect)) != 0)
                 g.WindowResizeRelativeMode = true;
 
-            const float border_curr = window->Pos[axis] + def.SegmentN1[axis] * window->Size[axis];
+            // Relative resizing must use the same logical border position as the absolute target below.
+            // When anchored, reconstruct it from the anchor/pivot instead of the pixel-rounded window->Pos,
+            // since ActiveIdClickOffset already accounts for that rounding. Otherwise, use the displayed border.
+            const float border_curr = has_pos_anchor ? pos_anchor[axis] + (def.SegmentN1[axis] - pos_pivot[axis]) * window->Size[axis] : window->Pos[axis] + def.SegmentN1[axis] * window->Size[axis];
             const float border_target_rel_mode_for_axis = border_curr + g.IO.MouseDelta[axis];
             const float border_target_abs_mode_for_axis = g.IO.MousePos[axis] - g.ActiveIdClickOffset[axis] + g.WindowsBorderHoverPadding; // Match ButtonBehavior() padding above.
 
