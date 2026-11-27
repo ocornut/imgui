@@ -51,6 +51,8 @@ Other Changes:
   - Resizing: added `ImGuiSizeCallbackData::ResizeAxisMask` hint identifying
     which axis drives a resize request, allowing custom constraints to
     prioritize a single axis. (#6210, #8028)
+  - Resizing: allow auto-fit when double-clicking a window top or left border,
+    preserving the opposite edge or anchor requested by `SetNextWindowPos()`.
   - Resizing: aixed window positioning when a size constraint changes the other
     axis during border dragging: left/right border drags keep the top edge
     fixed, and top/bottom border drags keep the left edge fixed. (#6210)

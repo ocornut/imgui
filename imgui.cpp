@@ -7232,6 +7232,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
     window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
     ImVec2 pos_target(FLT_MAX, FLT_MAX);
     ImVec2 size_target(FLT_MAX, FLT_MAX);
+    const bool has_pos_anchor = (pos_anchor.x != FLT_MAX);
 
     // Manual resize grips
     PushID("#RESIZE");
@@ -7300,19 +7301,21 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             window->ResizingThisFrame = true;
         if (held && g.IO.MouseDoubleClicked[0])
         {
-            // Double-clicking bottom or right border auto-fit on this axis
-            // FIXME: Support top and right borders: rework CalcResizePosSizeFromAnyCorner() to be reusable in both cases.
-            if (border_n == ImGuiDir_Right || border_n == ImGuiDir_Down) // Right and bottom border
-            {
-                ImVec2 size_auto_fit = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, 1 << axis);
-                ImVec2 size_desired = window->SizeFull;
-                size_desired[axis] = size_auto_fit[axis];
-                CalcResizePosSizeAfterConstraint(window, size_desired, 1 << axis, pos_anchor, pos_pivot, &pos_target, &size_target);
-                ret_auto_fit_mask |= (1 << axis);
-                if (size_target[axis ^ 1] != window->SizeFull[axis ^ 1])
-                    ret_auto_fit_mask |= (1 << (axis ^ 1));
-                hovered = held = false; // So border doesn't show highlighted at new position
-            }
+            // Double-clicking a border auto-fits this axis, preserving the requested anchor or the opposite edge.
+            ImVec2 pivot;
+            if (has_pos_anchor)
+                pivot = pos_pivot;
+            else
+                pivot[axis] = 1.0f - def.SegmentN1[axis];
+            const ImVec2 anchor = has_pos_anchor ? pos_anchor : window->Pos + window->Size * pivot;
+            ImVec2 size_auto_fit = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, 1 << axis);
+            ImVec2 size_desired = window->SizeFull;
+            size_desired[axis] = size_auto_fit[axis];
+            CalcResizePosSizeAfterConstraint(window, size_desired, 1 << axis, anchor, pivot, &pos_target, &size_target);
+            ret_auto_fit_mask |= (1 << axis);
+            if (size_target[axis ^ 1] != window->SizeFull[axis ^ 1])
+                ret_auto_fit_mask |= (1 << (axis ^ 1));
+            hovered = held = false; // So border doesn't show highlighted at new position
             ClearActiveID();
         }
         else if (held)
