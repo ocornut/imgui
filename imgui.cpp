@@ -7082,10 +7082,10 @@ struct ImGuiResizeGripDef
 };
 static const ImGuiResizeGripDef resize_grip_def[4] =
 {
-    { ImVec2(1, 1), ImVec2(-1, -1), 0, 3 },  // Lower-right
+    { ImVec2(0, 0), ImVec2(+1, +1), 6, 9 },  // Upper-left (Almost never used)
+    { ImVec2(1, 0), ImVec2(-1, +1), 9, 12 }, // Upper-right (Almost never used)
     { ImVec2(0, 1), ImVec2(+1, -1), 3, 6 },  // Lower-left
-    { ImVec2(0, 0), ImVec2(+1, +1), 6, 9 },  // Upper-left (Unused)
-    { ImVec2(1, 0), ImVec2(-1, +1), 9, 12 }  // Upper-right (Unused)
+    { ImVec2(1, 1), ImVec2(-1, -1), 0, 3 },  // Lower-right
 };
 
 static ImRect GetWindowResizeCornerRect(ImGuiWindow* window, const ImGuiResizeGripDef& def, float inner_size, float outer_size)
@@ -7126,7 +7126,8 @@ static ImRect GetWindowResizeBorderRect(ImGuiWindow* window, int border_n, float
     return ImRect();
 }
 
-// 0..3: corners (Lower-right, Lower-left, Unused, Unused)
+// 0..3: corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right)
+// (prior to 1.93.2 the order was: Bottom-Right, Bottom-Left, Top-Left, Top-Right)
 ImGuiID ImGui::GetWindowResizeCornerID(ImGuiWindow* window, int n)
 {
     IM_ASSERT(n >= 0 && n < 4);
@@ -7180,7 +7181,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_borde
 
     // Manual resize grips
     PushID("#RESIZE");
-    for (int resize_grip_n = 0; resize_grip_n < resize_grip_count; resize_grip_n++)
+    for (int resize_grip_n = 3; resize_grip_n >= 4 - resize_grip_count; resize_grip_n--)
     {
         const ImGuiResizeGripDef& def = resize_grip_def[resize_grip_n];
 
@@ -7192,7 +7193,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_borde
         ButtonBehavior(resize_rect, resize_grip_id, &hovered, &held, ImGuiButtonFlags_FlattenChildren | ImGuiButtonFlags_NoNavFocus);
         //GetForegroundDrawList(window)->AddRect(resize_rect.Min, resize_rect.Max, IM_COL32(255, 255, 0, 255));
         if (hovered || held)
-            SetMouseCursor((resize_grip_n & 1) ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE);
+            SetMouseCursor((resize_grip_n == 1 || resize_grip_n == 2) ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE);
         if (hovered)
             window->ResizeBorderHovered = (signed char)(resize_grip_n + 4);
         if (held)
@@ -7321,7 +7322,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int resize_borde
             g.NavWindowingAccumDeltaSize = ImMax(g.NavWindowingAccumDeltaSize, clamp_rect.Min - window->Pos - window->Size); // We need Pos+Size >= clmap_rect.Min, so Size >= clmap_rect.Min - Pos, so size_delta >= clmap_rect.Min - window->Pos - window->Size
             g.NavWindowingToggleLayer = false;
             g.NavHighlightItemUnderNav = true;
-            window->ResizeBorderHeld = 4;
+            window->ResizeBorderHeld = 7;
             ImVec2 accum_floored = ImTrunc(g.NavWindowingAccumDeltaSize);
             if (accum_floored.x != 0.0f || accum_floored.y != 0.0f)
             {
@@ -7477,12 +7478,12 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
         // Render resize grips (after their input handling so we don't have a frame of latency)
         if (handle_borders_and_resize_grips && !(flags & ImGuiWindowFlags_NoResize))
         {
-            for (int resize_grip_n = 0; resize_grip_n < resize_grip_count; resize_grip_n++)
+            for (int resize_grip_n = 3; resize_grip_n >= 4 - resize_grip_count; resize_grip_n--)
             {
-                // Only lower-left grip is visible before hovering/activating
+                // Only Bottom-Right grip (resize_grip_n==3) is visible before hovering/activating
                 const bool is_held = window->ResizeBorderHeld == (resize_grip_n + 4);
                 const bool is_hovered = window->ResizeBorderHovered == (resize_grip_n + 4);
-                const bool is_visible = is_held || is_hovered || (resize_grip_n == 0 && (window->Flags & ImGuiWindowFlags_ChildWindow) == 0);
+                const bool is_visible = is_held || is_hovered || (resize_grip_n == 3 && (window->Flags & ImGuiWindowFlags_ChildWindow) == 0);
                 if (!is_visible)
                     continue;
                 const ImU32 col = GetColorU32(is_held ? ImGuiCol_ResizeGripActive : is_hovered ? ImGuiCol_ResizeGripHovered : ImGuiCol_ResizeGrip);
@@ -7491,8 +7492,8 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
                 const ImGuiResizeGripDef& grip = resize_grip_def[resize_grip_n];
                 const ImVec2 corner = ImLerp(window->Pos, window->Pos + window->Size, grip.CornerPosN);
                 const float border_inner = IM_ROUND(window_border_size * 0.5f);
-                window->DrawList->PathLineTo(corner + grip.InnerDir * ((resize_grip_n & 1) ? ImVec2(border_inner, resize_grip_draw_size) : ImVec2(resize_grip_draw_size, border_inner)));
-                window->DrawList->PathLineTo(corner + grip.InnerDir * ((resize_grip_n & 1) ? ImVec2(resize_grip_draw_size, border_inner) : ImVec2(border_inner, resize_grip_draw_size)));
+                window->DrawList->PathLineTo(corner + grip.InnerDir * ((resize_grip_n == 1 || resize_grip_n == 2) ? ImVec2(border_inner, resize_grip_draw_size) : ImVec2(resize_grip_draw_size, border_inner)));
+                window->DrawList->PathLineTo(corner + grip.InnerDir * ((resize_grip_n == 1 || resize_grip_n == 2) ? ImVec2(resize_grip_draw_size, border_inner) : ImVec2(border_inner, resize_grip_draw_size)));
                 window->DrawList->PathArcToFast(ImVec2(corner.x + grip.InnerDir.x * (window_rounding + border_inner), corner.y + grip.InnerDir.y * (window_rounding + border_inner)), window_rounding, grip.AngleMin12, grip.AngleMax12);
                 window->DrawList->PathFillConvex(col);
             }
