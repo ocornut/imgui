@@ -1500,8 +1500,8 @@ static void             UpdateFontsEndFrame();
 static void             UpdateTexturesNewFrame();
 static void             UpdateTexturesEndFrame();
 static void             UpdateSettings();
-static int              UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window);
-static int              UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect);
+static int              UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const ImVec2& pos_anchor, const ImVec2& pos_pivot);
+static int              UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect, const ImVec2& pos_anchor, const ImVec2& pos_pivot);
 static void             RenderWindowOuterBorders(ImGuiWindow* window);
 static void             RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar_rect, bool title_bar_is_highlight, bool handle_borders_and_resize_grips, int allow_resize_flags);
 static void             RenderWindowTitleBarContents(ImGuiWindow* window, const ImRect& title_bar_rect, const char* name, bool* p_open);
@@ -7046,10 +7046,17 @@ static ImGuiCol GetWindowBgColorIdx(ImGuiWindow* window)
     return ImGuiCol_WindowBg;
 }
 
+// Keep the requested or derived anchor after constraints, including resizing the other axis, auto-fit and navigation resizing.
+static void CalcResizePosSizeAfterConstraint(ImGuiWindow* window, const ImVec2& size_desired, int resize_axis_mask, const ImVec2& pos_anchor, const ImVec2& pos_pivot, ImVec2* out_pos, ImVec2* out_size)
+{
+    *out_size = CalcWindowSizeAfterConstraint(window, size_desired, resize_axis_mask);
+    *out_pos = (pos_anchor.x != FLT_MAX) ? pos_anchor - *out_size * pos_pivot : window->Pos;
+}
+
 // Originally written for resize grips, hence using "corner" terminology, but also used for borders.
 // - corner_norm selects the target corner/border.
-// - corner_pivot selects which side moves when applying size constraints.
-static void CalcResizePosSizeForLocation(ImGuiWindow* window, const ImVec2& target_pos_arg, const ImVec2& corner_norm, const ImVec2& corner_pivot, int resize_axis_mask, ImVec2* out_pos, ImVec2* out_size)
+// - resize_axis_mask selects the dragged axes; constraints on the other axis preserve its top/left edge unless explicitly anchored.
+static void CalcResizePosSizeForLocation(ImGuiWindow* window, const ImVec2& target_pos_arg, const ImVec2& corner_norm, int resize_axis_mask, const ImVec2& pos_anchor, const ImVec2& pos_pivot, ImVec2* out_pos, ImVec2* out_size)
 {
     ImVec2 target_pos = target_pos_arg;
     if (window->Flags & ImGuiWindowFlags_ChildWindow) // Clamp resizing of childs within parent
@@ -7063,16 +7070,19 @@ static void CalcResizePosSizeForLocation(ImGuiWindow* window, const ImVec2& targ
         if (parent_flags & ImGuiWindowFlags_NoScrollbar)
             target_pos.y = ImClamp(target_pos.y, limit_rect.Min.y, limit_rect.Max.y);
     }
-    ImVec2 pos_min = ImLerp(target_pos, window->Pos, corner_norm);                // Expected window upper-left
-    ImVec2 pos_max = ImLerp(window->Pos + window->Size, target_pos, corner_norm); // Expected window lower-right
-    ImVec2 size_expected = pos_max - pos_min;
-    ImVec2 size_constrained = CalcWindowSizeAfterConstraint(window, size_expected, resize_axis_mask);
-    *out_pos = pos_min;
-    if (corner_pivot.x == 0.0f)
-        out_pos->x -= (size_constrained.x - size_expected.x);
-    if (corner_pivot.y == 0.0f)
-        out_pos->y -= (size_constrained.y - size_expected.y);
-    *out_size = size_constrained;
+
+    // Use the requested anchor, or preserve the opposite edge/corner.
+    const ImVec2 pivot = (pos_anchor.x != FLT_MAX) ? pos_pivot : ImVec2((resize_axis_mask & 0x01) ? 1.0f - corner_norm.x : 0.0f, (resize_axis_mask & 0x02) ? 1.0f - corner_norm.y : 0.0f);
+    const ImVec2 anchor = (pos_anchor.x != FLT_MAX) ? pos_anchor : window->Pos + window->Size * pivot;
+
+    // Solve target_pos = anchor + size * (corner_norm - pivot).
+    // Handles coinciding with the position pivot are disabled by UpdateWindowManualResize().
+    ImVec2 size_expected = window->Size;
+    if ((resize_axis_mask & 0x01) && corner_norm.x != pivot.x)
+        size_expected.x = (target_pos.x - anchor.x) / (corner_norm.x - pivot.x);
+    if ((resize_axis_mask & 0x02) && corner_norm.y != pivot.y)
+        size_expected.y = (target_pos.y - anchor.y) / (corner_norm.y - pivot.y);
+    CalcResizePosSizeAfterConstraint(window, size_expected, resize_axis_mask, anchor, pivot, out_pos, out_size);
 }
 
 // Data for resizing from resize grip / corner
@@ -7104,15 +7114,14 @@ struct ImGuiResizeBorderDef
 {
     ImVec2  InnerDir;               // Normal toward inside
     ImVec2  SegmentN1, SegmentN2;   // End positions, normalized (0,0: upper left)
-    ImVec2  ResizePivotN;           // 0 or 1 on resize axis, 1 on other axis
     float   OuterAngle;             // Angle toward outside
 };
 static const ImGuiResizeBorderDef resize_border_def[4] =
 {
-    { ImVec2(+1, 0), ImVec2(0, 1), ImVec2(0, 0), ImVec2(0, 1), IM_PI * 1.00f }, // Left border
-    { ImVec2(-1, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(1, 1), IM_PI * 0.00f }, // Right border
-    { ImVec2(0, +1), ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 0), IM_PI * 1.50f }, // Upper border
-    { ImVec2(0, -1), ImVec2(1, 1), ImVec2(0, 1), ImVec2(1, 1), IM_PI * 0.50f }  // Lower border
+    { ImVec2(+1, 0), ImVec2(0, 1), ImVec2(0, 0), IM_PI * 1.00f }, // Left border
+    { ImVec2(-1, 0), ImVec2(1, 0), ImVec2(1, 1), IM_PI * 0.00f }, // Right border
+    { ImVec2(0, +1), ImVec2(0, 0), ImVec2(1, 0), IM_PI * 1.50f }, // Upper border
+    { ImVec2(0, -1), ImVec2(1, 1), ImVec2(0, 1), IM_PI * 0.50f }  // Lower border
 };
 
 static ImRect GetWindowResizeBorderRect(ImGuiWindow* window, int border_n, float perp_padding, float thickness)
@@ -7165,7 +7174,7 @@ bool ImGui::IsWindowResizingManual(ImGuiWindow* window)
 }
 
 // allow_resize_flags: bits 0-3: borders, bits 4-7: corners grips
-static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window)
+static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const ImVec2& pos_anchor, const ImVec2& pos_pivot)
 {
     ImGuiWindowFlags flags = window->Flags;
     if (window->Collapsed || window->WasActive == false)
@@ -7190,20 +7199,29 @@ static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window)
         allow_resize_flags |= ((window->ChildFlags & ImGuiChildFlags_ResizeX) && (window->ChildFlags & ImGuiChildFlags_ResizeY)) ? 0x80 : 0x00;
     else
         allow_resize_flags |= 0x80 | (g.IO.ConfigWindowsResizeFromEdges ? 0x40 : 0x00);
+
+    // Disable borders and grips which cannot move away from the positioning pivot.
+    if (pos_anchor.x != FLT_MAX)
+    {
+        if (pos_pivot.x == 0.0f) { allow_resize_flags &= ~0x51; } // Left + TL + BL
+        if (pos_pivot.x == 1.0f) { allow_resize_flags &= ~0xA2; } // Right + TR + BR
+        if (pos_pivot.y == 0.0f) { allow_resize_flags &= ~0x34; } // Top + TL + TR
+        if (pos_pivot.y == 1.0f) { allow_resize_flags &= ~0xC8; } // Bottom + BL + BR
+    }
     return allow_resize_flags;
 }
 
 // Handle resize for: Resize Grips, Borders, Gamepad
 // Return true when using auto-fit (double-click on resize grip)
-static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect)
+static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect, const ImVec2& pos_anchor, const ImVec2& pos_pivot)
 {
     ImGuiContext& g = *GImGui;
-    IM_ASSERT(allow_resize_flags != 0x00);
 
-    int ret_auto_fit_mask = 0x00;
     const float grip_draw_size = IM_TRUNC(ImMax(g.FontSize * 1.10f, window->WindowRounding + 1.0f + g.FontSize * 0.2f));
     const float grip_hover_inner_size = (allow_resize_flags & 0xF0) ? IM_TRUNC(grip_draw_size * 0.75f) : 0.0f;
     const float grip_hover_outer_size = g.WindowsBorderHoverPadding;
+
+    int ret_auto_fit_mask = 0x00;
 
     ImRect clamp_rect = visibility_rect;
     const bool window_move_from_title_bar = !(window->BgClickFlags & ImGuiWindowBgClickFlags_Move) && !(window->Flags & ImGuiWindowFlags_NoTitleBar);
@@ -7243,7 +7261,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         {
             // Auto-fit when double-clicking
             ImVec2 size_auto_fit = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, 0x03);
-            size_target = CalcWindowSizeAfterConstraint(window, size_auto_fit, 0x03);
+            CalcResizePosSizeAfterConstraint(window, size_auto_fit, 0x03, pos_anchor, pos_pivot, &pos_target, &size_target);
             ret_auto_fit_mask = 0x03; // Both axes
             ClearActiveID();
         }
@@ -7255,7 +7273,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             ImVec2 clamp_max = ImVec2(def.CornerPosN.x == 0.0f ? clamp_rect.Max.x : +FLT_MAX, (def.CornerPosN.y == 0.0f) ? clamp_rect.Max.y : +FLT_MAX);
             ImVec2 corner_target = g.IO.MousePos - g.ActiveIdClickOffset + ImLerp(def.InnerDir * grip_hover_outer_size, def.InnerDir * -grip_hover_inner_size, def.CornerPosN); // Corner of the window corresponding to our corner grip
             corner_target = ImClamp(corner_target, clamp_min, clamp_max);
-            CalcResizePosSizeForLocation(window, corner_target, def.CornerPosN, def.CornerPosN, 0x03, &pos_target, &size_target);
+            CalcResizePosSizeForLocation(window, corner_target, def.CornerPosN, 0x03, pos_anchor, pos_pivot, &pos_target, &size_target);
         }
     }
 
@@ -7264,6 +7282,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
     {
         if ((allow_resize_flags & (1 << border_n)) == 0)
             continue;
+
         const ImGuiResizeBorderDef& def = resize_border_def[border_n];
         const ImGuiAxis axis = (border_n == ImGuiDir_Left || border_n == ImGuiDir_Right) ? ImGuiAxis_X : ImGuiAxis_Y;
 
@@ -7288,7 +7307,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
                 ImVec2 size_auto_fit = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, 1 << axis);
                 ImVec2 size_desired = window->SizeFull;
                 size_desired[axis] = size_auto_fit[axis];
-                size_target = CalcWindowSizeAfterConstraint(window, size_desired, 1 << axis);
+                CalcResizePosSizeAfterConstraint(window, size_desired, 1 << axis, pos_anchor, pos_pivot, &pos_target, &size_target);
                 ret_auto_fit_mask |= (1 << axis);
                 if (size_target[axis ^ 1] != window->SizeFull[axis ^ 1])
                     ret_auto_fit_mask |= (1 << (axis ^ 1));
@@ -7310,8 +7329,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             if ((window->Flags & ImGuiWindowFlags_ChildWindow) && memcmp(&g.WindowResizeBorderExpectedRect, &border_rect, sizeof(ImRect)) != 0)
                 g.WindowResizeRelativeMode = true;
 
-            const ImVec2 border_curr = (window->Pos + def.ResizePivotN * window->Size);
-            const float border_target_rel_mode_for_axis = border_curr[axis] + g.IO.MouseDelta[axis];
+            const float border_curr = window->Pos[axis] + def.SegmentN1[axis] * window->Size[axis];
+            const float border_target_rel_mode_for_axis = border_curr + g.IO.MouseDelta[axis];
             const float border_target_abs_mode_for_axis = g.IO.MousePos[axis] - g.ActiveIdClickOffset[axis] + g.WindowsBorderHoverPadding; // Match ButtonBehavior() padding above.
 
             // Use absolute mode position
@@ -7333,7 +7352,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             ImVec2 clamp_max(border_n == ImGuiDir_Left ? clamp_rect.Max.x : +FLT_MAX, border_n == ImGuiDir_Up ? clamp_rect.Max.y : +FLT_MAX);
             border_target = ImClamp(border_target, clamp_min, clamp_max);
             if (!ignore_resize)
-                CalcResizePosSizeForLocation(window, border_target, ImMin(def.SegmentN1, def.SegmentN2), def.ResizePivotN, 1 << axis, &pos_target, &size_target);
+                CalcResizePosSizeForLocation(window, border_target, ImMin(def.SegmentN1, def.SegmentN2), 1 << axis, pos_anchor, pos_pivot, &pos_target, &size_target);
         }
         if (hovered)
             window->ResizeHandleHovered = (signed char)border_n;
@@ -7370,7 +7389,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             {
                 // FIXME-NAV: Should store and accumulate into a separate size buffer to handle sizing constraints properly, right now a constraint will make us stuck.
                 const int resize_axis_mask = (accum_floored.x != 0.0f ? 0x01 : 0x00) | (accum_floored.y != 0.0f ? 0x02 : 0x00);
-                size_target = CalcWindowSizeAfterConstraint(window, window->SizeFull + accum_floored, resize_axis_mask);
+                CalcResizePosSizeAfterConstraint(window, window->SizeFull + accum_floored, resize_axis_mask, pos_anchor, pos_pivot, &pos_target, &size_target);
                 g.NavWindowingAccumDeltaSize -= accum_floored;
             }
         }
@@ -7817,10 +7836,13 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
     // Process SetNextWindow***() calls
     // (FIXME: Consider splitting the HasXXX flags into X/Y components)
     bool window_pos_set_by_api = false;
+    ImVec2 window_pos_anchor(FLT_MAX, FLT_MAX), window_pos_pivot;
     bool window_size_x_set_by_api = false, window_size_y_set_by_api = false;
     if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasPos)
     {
         window_pos_set_by_api = (window->SetWindowPosAllowFlags & g.NextWindowData.PosCond) != 0;
+        if (window_pos_set_by_api)
+            window_pos_anchor = g.NextWindowData.PosVal;
         if (window_pos_set_by_api && ImLengthSqr(g.NextWindowData.PosPivotVal) > 0.00001f)
         {
             // May be processed on the next frame if this is our first frame and we are measuring size
@@ -8074,6 +8096,8 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
 
         if (window->SetWindowPosVal.x != FLT_MAX)
         {
+            window_pos_anchor = window->SetWindowPosVal;
+            window_pos_pivot = window->SetWindowPosPivot;
             const ImVec2 backup_pos_val = window->SetWindowPosVal;
             SetWindowPos(window, window->SetWindowPosVal - window->Size * window->SetWindowPosPivot, 0); // Position given a pivot (e.g. for centering)
             if (window->HiddenFramesCannotSkipItems != 0)
@@ -8142,9 +8166,9 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
         int allow_resize_flags = 0x00;
         window->ResizingThisFrame = false;
         window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1;
-        if (handle_borders_and_resize_grips && (allow_resize_flags = UpdateWindowCalcAllowResizeFlags(window)) != 0x00)
+        if (handle_borders_and_resize_grips && (allow_resize_flags = UpdateWindowCalcAllowResizeFlags(window, window_pos_anchor, window_pos_pivot)) != 0x00)
         {
-            const int auto_fit_mask = UpdateWindowManualResize(window, allow_resize_flags, visibility_rect);
+            const int auto_fit_mask = UpdateWindowManualResize(window, allow_resize_flags, visibility_rect, window_pos_anchor, window_pos_pivot);
             if (auto_fit_mask & (1 << ImGuiAxis_X))
                 use_current_size_for_scrollbar_x = true;
             if (auto_fit_mask & (1 << ImGuiAxis_Y))
@@ -8934,6 +8958,7 @@ void ImGui::SetWindowCollapsed(const char* name, bool collapsed, ImGuiCond cond)
         SetWindowCollapsed(window, collapsed, cond);
 }
 
+// SetNextWindowPos() anchors resizing at its pivot when applied, disabling handles on pinned edges. Call every frame to keep this anchor.
 void ImGui::SetNextWindowPos(const ImVec2& pos, ImGuiCond cond, const ImVec2& pivot)
 {
     ImGuiContext& g = *GImGui;

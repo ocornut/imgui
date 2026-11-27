@@ -44,15 +44,19 @@ Breaking Changes:
 Other Changes:
 
 - Windows:
-  - Added `ImGuiSizeCallbackData::ResizeAxisMask` hint identifying which
-    axis drives a resize request, allowing custom constraints to prioritize
-    a single axis. (#6210, #8028)
-  - Fixed window positioning when a size constraint changes the other axis
-    during border dragging: left/right border drags keep the top edge fixed,
-    and top/bottom border drags keep the left edge fixed. (#6210)
-  - Fixed auto-fit when double-clicking a window's right or bottom border
-    ignoring size constraint changes to the other axis (e.g. when enforcing
-    a square or fixed aspect ratio). (#6210)
+  - Resizing: resizing honors `SetNextWindowPos()` and its pivot on frames where
+    the positioning is applied. Borders and grips on pinned edges are disabled.
+    Other handles resize around the requested anchor, including when size
+    constraints affect the other axis. (#9037, #5053)
+  - Resizing: added `ImGuiSizeCallbackData::ResizeAxisMask` hint identifying
+    which axis drives a resize request, allowing custom constraints to
+    prioritize a single axis. (#6210, #8028)
+  - Resizing: aixed window positioning when a size constraint changes the other
+    axis during border dragging: left/right border drags keep the top edge
+    fixed, and top/bottom border drags keep the left edge fixed. (#6210)
+  - Resizing:  Fixed auto-fit when double-clicking a window's right or bottom
+    border ignoring size constraint changes to the other axis (e.g. when
+    enforcing a square or fixed aspect ratio). (#6210)
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
