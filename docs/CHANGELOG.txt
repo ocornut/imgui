@@ -83,6 +83,10 @@ Other Changes:
     from top/bottom borders and by dragging corners vertically. (#6210, #8028, #1975)
   - Fixed "Color/Picker Widgets -> Overwrite default: XXXX" buttons from leading
     to an assert due to missing flags. (Regression in 1.92.9). (#9640) [@sequpt]
+- Backends:
+  - Allegro5, Metal, Metal4, OpenGL 2/3, SDLGPU3, SDLRenderer2/3, Vulkan, WGPU:
+    round scissor rectangle consistently across all backends so that accidentally
+    fractional ClipRect values gets interpreted the same way. (#9641, #4464) [@johmani]
 
 
 -----------------------------------------------------------------------
