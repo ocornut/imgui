@@ -7150,6 +7150,19 @@ ImGuiID ImGui::GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir)
     return id;
 }
 
+// You probably shouldn't be using this. If you are, please open a GitHub issue to discuss it.
+// - Programmatic and automatic size changes are currently not reported.
+// - Reported as true while user is interacting with resize handles and will keep return true even if dimensions haven't changed this frame.
+// Making the function available because:
+// - It's faster than polling for all GetWindowResizeCornerID()/GetWindowResizeBorderID() identifiers.
+// - I would rather have a point of discovery where I can communicate to people alternative solutions.
+// If you want to disable resizing from specific borders/corners, you can now use SetNextWindowAllowResizeFlags().
+// If you want to wait until manual resizing is done in order to recompute some buffers, you might use !IsAnyItemActive() as well.
+bool ImGui::IsWindowResizingManual(ImGuiWindow* window)
+{
+    return window->ResizingThisFrame; // return window->ResizeBorderHeld != -1;
+}
+
 // Handle resize for: Resize Grips, Borders, Gamepad
 // Return true when using auto-fit (double-click on resize grip)
 // allow_resize_flags bits 0-3: borders, bits 4-7: corners grips
@@ -7221,8 +7234,10 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int* p_allow_res
         if (hovered)
             window->ResizeHandleHovered = (signed char)(resize_grip_n + 4);
         if (held)
+        {
             window->ResizeHandleHeld = (signed char)(resize_grip_n + 4);
-
+            window->ResizingThisFrame = true;
+        }
         if (held && g.IO.MouseDoubleClicked[0])
         {
             // Auto-fit when double-clicking
@@ -7261,7 +7276,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int* p_allow_res
             hovered = false;
         if (hovered || held)
             SetMouseCursor((axis == ImGuiAxis_X) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
-
+        if (held)
+            window->ResizingThisFrame = true;
         if (held && g.IO.MouseDoubleClicked[0])
         {
             // Double-clicking bottom or right border auto-fit on this axis
@@ -7347,6 +7363,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int* p_allow_res
             g.NavWindowingToggleLayer = false;
             g.NavHighlightItemUnderNav = true;
             window->ResizeHandleHeld = 7;
+            window->ResizingThisFrame = true;
             ImVec2 accum_floored = ImTrunc(g.NavWindowingAccumDeltaSize);
             if (accum_floored.x != 0.0f || accum_floored.y != 0.0f)
             {
@@ -8122,6 +8139,7 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
 
         // Handle manual resize: Resize Grips, Borders, Gamepad
         int allow_resize_flags = 0x00;
+        window->ResizingThisFrame = false;
         window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1;
         if (handle_borders_and_resize_grips && !window->Collapsed)
         {
