@@ -3851,8 +3851,11 @@ namespace ImGui
     IMGUI_API bool          ScrollbarEx(const ImRect& bb, ImGuiID id, ImGuiAxis axis, ImS64* p_scroll_v, ImS64 avail_v, ImS64 contents_v, ImDrawFlags draw_rounding_flags = 0);
     IMGUI_API ImRect        GetWindowScrollbarRect(ImGuiWindow* window, ImGuiAxis axis);
     IMGUI_API ImGuiID       GetWindowScrollbarID(ImGuiWindow* window, ImGuiAxis axis);
-    IMGUI_API ImGuiID       GetWindowResizeCornerID(ImGuiWindow* window, int n); // 0..3: corners
-    IMGUI_API ImGuiID       GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir);
+    IMGUI_API ImGuiID       GetWindowResizeHandleID(ImGuiWindow* window, int n); // 0..3: borders: 4..7: corners
+#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+    inline ImGuiID          GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir n){ IM_ASSERT(n >= 0 && n < 4); return GetWindowResizeHandleID(window, (int)n); }
+    inline ImGuiID          GetWindowResizeCornerID(ImGuiWindow* window, int n)     { IM_ASSERT(n >= 0 && n < 4); const int remap[] = { 7, 6, 4, 5 }; return GetWindowResizeHandleID(window, remap[n]); } // Old ID used to be clockwise starting from bottom-right
+#endif
     IMGUI_API bool          IsWindowResizingManual(ImGuiWindow* window);
     IMGUI_API void          ExtendHitBoxWhenNearViewportEdge(ImGuiWindow* window, ImRect* bb, float threshold, ImGuiAxis axis);
 

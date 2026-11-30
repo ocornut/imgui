@@ -7144,23 +7144,12 @@ static ImRect GetWindowResizeBorderRect(ImGuiWindow* window, int border_n, float
     return ImRect();
 }
 
-// 0..3: corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right)
-// (prior to 1.93.2 the order was: Bottom-Right, Bottom-Left, Top-Left, Top-Right)
-ImGuiID ImGui::GetWindowResizeCornerID(ImGuiWindow* window, int n)
+// 0..3: borders (Left, Right, Up, Down)
+// 4..7: corners (Top-Left, Top-Right, Bottom-Left, Bottom-Right)
+// (prior to 1.93.2 the corner order was: Bottom-Right, Bottom-Left, Top-Left, Top-Right)
+ImGuiID ImGui::GetWindowResizeHandleID(ImGuiWindow* window, int n)
 {
-    IM_ASSERT(n >= 0 && n < 4);
-    n += 4;
-    ImGuiID id = window->ID;
-    id = ImHashStr("#RESIZE", 0, id);
-    id = ImHashData(&n, sizeof(int), id);
-    return id;
-}
-
-// Borders (Left, Right, Up, Down)
-ImGuiID ImGui::GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir)
-{
-    IM_ASSERT(dir >= 0 && dir < 4);
-    int n = (int)dir;
+    IM_ASSERT(n >= 0 && n < 8);
     ImGuiID id = window->ID;
     id = ImHashStr("#RESIZE", 0, id);
     id = ImHashData(&n, sizeof(int), id);
@@ -7171,7 +7160,7 @@ ImGuiID ImGui::GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir)
 // - Programmatic and automatic size changes are currently not reported.
 // - Reported as true while user is interacting with resize handles and will keep return true even if dimensions haven't changed this frame.
 // Making the function available because:
-// - It's faster than polling for all GetWindowResizeCornerID()/GetWindowResizeBorderID() identifiers.
+// - It's faster than polling for all GetWindowResizeHandleID()/GetWindowResizeCornerID()/GetWindowResizeBorderID() identifiers.
 // - I would rather have a point of discovery where I can communicate to people alternative solutions.
 // If you want to disable resizing from specific borders/corners, you can now use SetNextWindowAllowResizeFlags().
 // If you want to wait until manual resizing is done in order to recompute some buffers, you might use !IsAnyItemActive() as well.
