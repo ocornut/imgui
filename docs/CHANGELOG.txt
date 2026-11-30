@@ -59,6 +59,8 @@ Other Changes:
   - Resizing:  Fixed auto-fit when double-clicking a window's right or bottom
     border ignoring size constraint changes to the other axis (e.g. when
     enforcing a square or fixed aspect ratio). (#6210)
+  - Resizing: keyboard/gamepad resizing now uses available resize grips/borders
+    and honors positioning pivots.
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
