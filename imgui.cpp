@@ -1500,7 +1500,8 @@ static void             UpdateFontsEndFrame();
 static void             UpdateTexturesNewFrame();
 static void             UpdateTexturesEndFrame();
 static void             UpdateSettings();
-static int              UpdateWindowManualResize(ImGuiWindow* window, int* out_allow_resize_flags, const ImRect& visibility_rect);
+static int              UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window);
+static int              UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect);
 static void             RenderWindowOuterBorders(ImGuiWindow* window);
 static void             RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar_rect, bool title_bar_is_highlight, bool handle_borders_and_resize_grips, int allow_resize_flags);
 static void             RenderWindowTitleBarContents(ImGuiWindow* window, const ImRect& title_bar_rect, const char* name, bool* p_open);
@@ -7163,40 +7164,41 @@ bool ImGui::IsWindowResizingManual(ImGuiWindow* window)
     return window->ResizingThisFrame; // return window->ResizeBorderHeld != -1;
 }
 
-// Handle resize for: Resize Grips, Borders, Gamepad
-// Return true when using auto-fit (double-click on resize grip)
-// allow_resize_flags bits 0-3: borders, bits 4-7: corners grips
-static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int* p_allow_resize_flags, const ImRect& visibility_rect)
+// allow_resize_flags: bits 0-3: borders, bits 4-7: corners grips
+static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window)
 {
-    ImGuiContext& g = *GImGui;
     ImGuiWindowFlags flags = window->Flags;
-
+    if (window->Collapsed || window->WasActive == false)
+        return 0x00;
     if ((flags & ImGuiWindowFlags_NoResize) || window->AutoFitFramesX > 0 || window->AutoFitFramesY > 0)
-        return false;
+        return 0x00;
     if ((flags & ImGuiWindowFlags_AlwaysAutoResize) && (window->ChildFlags & (ImGuiChildFlags_ResizeX | ImGuiChildFlags_ResizeY)) == 0)
-        return false;
-    if (window->WasActive == false) // Early out to avoid running this code for e.g. a hidden implicit/fallback Debug window.
-        return false;
+        return 0x00;
+
+    ImGuiContext& g = *GImGui;
+    if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasAllowResizeFlags)
+        return g.NextWindowData.AllowResizeFlagsVal;
 
     // Figure out which borders/corner grip we can use
     // - Child windows can only be resized when they have the flags set. The resize grip allows resizing in both directions, so it should appear only if both flags are set.
     int allow_resize_flags = 0x00;
-    if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasAllowResizeFlags)
-    {
-        allow_resize_flags = g.NextWindowData.AllowResizeFlagsVal;
-    }
+    if (flags & ImGuiWindowFlags_ChildWindow)
+        allow_resize_flags = ((window->ChildFlags & ImGuiChildFlags_ResizeX) ? (1 << ImGuiDir_Right) : 0) | ((window->ChildFlags & ImGuiChildFlags_ResizeY) ? (1 << ImGuiDir_Down) : 0); // Right, Bottom borders
     else
-    {
-        if (window->Flags & ImGuiWindowFlags_ChildWindow)
-            allow_resize_flags = ((window->ChildFlags & ImGuiChildFlags_ResizeX) ? (1 << ImGuiDir_Right) : 0) | ((window->ChildFlags & ImGuiChildFlags_ResizeY) ? (1 << ImGuiDir_Down) : 0); // Right, Bottom borders
-        else
-            allow_resize_flags = g.IO.ConfigWindowsResizeFromEdges ? ((1 << ImGuiDir_Left) | (1 << ImGuiDir_Right) | (1 << ImGuiDir_Up) | (1 << ImGuiDir_Down)) : 0x00;
-        if ((flags & ImGuiWindowFlags_ChildWindow) && !(flags & ImGuiWindowFlags_Popup))
-            allow_resize_flags |= ((window->ChildFlags & ImGuiChildFlags_ResizeX) && (window->ChildFlags & ImGuiChildFlags_ResizeY)) ? 0x80 : 0x00;
-        else
-            allow_resize_flags |= 0x80 | (g.IO.ConfigWindowsResizeFromEdges ? 0x40 : 0x00);
-    }
-    *p_allow_resize_flags = allow_resize_flags;
+        allow_resize_flags = g.IO.ConfigWindowsResizeFromEdges ? ((1 << ImGuiDir_Left) | (1 << ImGuiDir_Right) | (1 << ImGuiDir_Up) | (1 << ImGuiDir_Down)) : 0x00;
+    if ((flags & ImGuiWindowFlags_ChildWindow) && !(flags & ImGuiWindowFlags_Popup))
+        allow_resize_flags |= ((window->ChildFlags & ImGuiChildFlags_ResizeX) && (window->ChildFlags & ImGuiChildFlags_ResizeY)) ? 0x80 : 0x00;
+    else
+        allow_resize_flags |= 0x80 | (g.IO.ConfigWindowsResizeFromEdges ? 0x40 : 0x00);
+    return allow_resize_flags;
+}
+
+// Handle resize for: Resize Grips, Borders, Gamepad
+// Return true when using auto-fit (double-click on resize grip)
+static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize_flags, const ImRect& visibility_rect)
+{
+    ImGuiContext& g = *GImGui;
+    IM_ASSERT(allow_resize_flags != 0x00);
 
     int ret_auto_fit_mask = 0x00;
     const float grip_draw_size = IM_TRUNC(ImMax(g.FontSize * 1.10f, window->WindowRounding + 1.0f + g.FontSize * 0.2f));
@@ -7208,11 +7210,10 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int* p_allow_res
     if (window_move_from_title_bar)
         clamp_rect.Min.y -= window->TitleBarHeight;
 
-    ImVec2 pos_target(FLT_MAX, FLT_MAX);
-    ImVec2 size_target(FLT_MAX, FLT_MAX);
-
     // Resize grips and borders are on menu layer
     window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
+    ImVec2 pos_target(FLT_MAX, FLT_MAX);
+    ImVec2 size_target(FLT_MAX, FLT_MAX);
 
     // Manual resize grips
     PushID("#RESIZE");
@@ -8141,9 +8142,9 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
         int allow_resize_flags = 0x00;
         window->ResizingThisFrame = false;
         window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1;
-        if (handle_borders_and_resize_grips && !window->Collapsed)
+        if (handle_borders_and_resize_grips && (allow_resize_flags = UpdateWindowCalcAllowResizeFlags(window)) != 0x00)
         {
-            const int auto_fit_mask = UpdateWindowManualResize(window, &allow_resize_flags, visibility_rect);
+            const int auto_fit_mask = UpdateWindowManualResize(window, allow_resize_flags, visibility_rect);
             if (auto_fit_mask & (1 << ImGuiAxis_X))
                 use_current_size_for_scrollbar_x = true;
             if (auto_fit_mask & (1 << ImGuiAxis_Y))
