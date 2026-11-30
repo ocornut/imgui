@@ -61,13 +61,16 @@ Other Changes:
     enforcing a square or fixed aspect ratio). (#6210)
   - Resizing: keyboard/gamepad resizing now uses available resize grips/borders
     and honors positioning pivots.
+  - Resizing: relative mouse movement resizing mode (which is enabled when the
+    border geometry of a window has moving, e.g. resizig a child window triggering
+    parent window scroll) is also enabled when using resize grips. (#1710)
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
 - Demo:
-  - Fixed "Examples->Constrained-resizing window" using newly added `ResizeAxisMask`
-    hint: allow shrinking the Square example from borders; allow resizing the Aspect Ratio
-    example from top/bottom borders and by dragging corners vertically. (#6210, #8028)
+  - Fixed "Examples->Constrained-resizing window" using ResizeAxisMask` hint: allow
+    shrinking the Square example from borders; allow resizing the Aspect Ratio example
+    from top/bottom borders and by dragging corners vertically. (#6210, #8028, #1975)
   - Fixed "Color/Picker Widgets -> Overwrite default: XXXX" buttons from leading
     to an assert due to missing flags. (Regression in 1.92.9). (#9640) [@sequpt]
 
