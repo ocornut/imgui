@@ -53,10 +53,15 @@ Other Changes:
   - Fixed auto-fit when double-clicking a window's right or bottom border
     ignoring size constraint changes to the other axis (e.g. when enforcing
     a square or fixed aspect ratio). (#6210)
+- ColorEdit:
+  - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
+    legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
 - Demo:
   - Fixed "Examples->Constrained-resizing window" using newly added `ResizeAxisMask`
     hint: allow shrinking the Square example from borders; allow resizing the Aspect Ratio
     example from top/bottom borders and by dragging corners vertically. (#6210, #8028)
+  - Fixed "Color/Picker Widgets -> Overwrite default: XXXX" buttons from leading
+    to an assert due to missing flags. (Regression in 1.92.9). (#9640) [@sequpt]
 
 
 -----------------------------------------------------------------------
@@ -632,8 +637,8 @@ Breaking Changes:
   Read below for details.
 - TreeNode: commented out legacy name `ImGuiTreeNodeFlags_SpanTextWidth` which
   was obsoleted in 1.90.7 (May 2024). Use `ImGuiTreeNodeFlags_SpanLabelWidth`.
-- ColorEdit: obsoleted SetColorEditOptions() function added in 1.51 (June 2017) in favor
-  of directly poking to io.ConfigColorEditFlags. More consistent and easier to discover.
+- ColorEdit: obsoleted `SetColorEditOptions()` function added in 1.51 (June 2017) in favor
+  of directly poking to `io.ConfigColorEditFlags`. More consistent and easier to discover.
 - Drag and Drop: commented out legacy name `ImGuiDragDropFlags_SourceAutoExpirePayload`
   which obsoleted in 1.90.9 (July 2024). Use `ImGuiDragDropFlags_PayloadAutoExpire`.
 - ImDrawData: marked `CmdListsCount` as obsolete (technically was obsoleted in 1.89.8).

@@ -1362,9 +1362,9 @@ static void DemoWindowWidgetsColorAndPickers()
             "We don't have Push/Pop functions because you can force options on a per-widget basis if needed, "
             "and the user can change non-forced ones with the options menu.\nWe don't have a getter to avoid "
             "encouraging you to persistently save values that aren't forward-compatible.");
-        if (ImGui::Button("Overwrite default: Uint8 + HSV + Hue Bar"))
+        if (ImGui::Button("Overwrite default: Uint8 + HSV + Hue Bar", ImVec2(-FLT_MIN, 0.0f)))
             ImGui::GetIO().ConfigColorEditFlags = ImGuiColorEditFlags_Uint8 | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_PickerHueBar;
-        if (ImGui::Button("Overwrite default: Float + HDR + Hue Wheel"))
+        if (ImGui::Button("Overwrite default: Float + HDR + Hue Wheel", ImVec2(-FLT_MIN, 0.0f)))
             ImGui::GetIO().ConfigColorEditFlags = ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_PickerHueWheel;
 
         // Always display a small version of both types of pickers
