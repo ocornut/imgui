@@ -1,4 +1,4 @@
-// dear imgui, v1.93.1
+// dear imgui, v1.93.2 WIP
 // (headers)
 
 // Help:
@@ -29,8 +29,8 @@
 
 // Library Version
 // (Integer encoded as XYYZZ for use in #if preprocessor conditionals, e.g. '#if IMGUI_VERSION_NUM >= 12345')
-#define IMGUI_VERSION       "1.93.1"
-#define IMGUI_VERSION_NUM   19310
+#define IMGUI_VERSION       "1.93.2 WIP"
+#define IMGUI_VERSION_NUM   19311
 #define IMGUI_HAS_TABLE             // Added BeginTable() - from IMGUI_VERSION_NUM >= 18000
 #define IMGUI_HAS_TEXTURES          // Added ImGuiBackendFlags_RendererHasTextures - from IMGUI_VERSION_NUM >= 19198
 #define IMGUI_HAS_VIEWPORT          // In 'docking' WIP branch.
@@ -1639,12 +1639,12 @@ enum ImGuiDataType_
 // A cardinal direction
 enum ImGuiDir : int
 {
-    ImGuiDir_None    = -1,
-    ImGuiDir_Left    = 0,
-    ImGuiDir_Right   = 1,
-    ImGuiDir_Up      = 2,
-    ImGuiDir_Down    = 3,
-    ImGuiDir_COUNT
+    ImGuiDir_None       = -1,
+    ImGuiDir_Left       = 0,
+    ImGuiDir_Right      = 1,
+    ImGuiDir_Up         = 2,
+    ImGuiDir_Down       = 3,
+    ImGuiDir_COUNT      = 4,    // [Internal]
 };
 
 // A sorting direction
@@ -2864,6 +2864,7 @@ struct ImGuiSizeCallbackData
     ImVec2  Pos;            // Read-only.   Window position, for reference.
     ImVec2  CurrentSize;    // Read-only.   Current window size.
     ImVec2  DesiredSize;    // Read-write.  Desired size, based on user's mouse position. Write to this field to restrain resizing.
+    int     ResizeAxisMask; // Read-only.   Axes driving the resizing request. 0=unspecified, 1=X axis only, 2=Y axis only, 3=both axises. Does not restrict which output dimensions may change.
 };
 
 // [ALPHA] Rarely used / very advanced uses only. Use with SetNextWindowClass() and DockSpace() functions.

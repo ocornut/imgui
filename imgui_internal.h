@@ -1,4 +1,4 @@
-// dear imgui, v1.93.1
+// dear imgui, v1.93.2 WIP
 // (internal structures/api)
 
 // You may use this file to debug, understand or extend Dear ImGui features but we don't provide any guarantee of forward compatibility.
@@ -398,6 +398,7 @@ IMGUI_API ImU32         ImAlphaBlendColors(ImU32 col_a, ImU32 col_b);
 
 // Helpers: Bit manipulation
 inline bool             ImIsPowerOfTwo(int v)               { return v != 0 && (v & (v - 1)) == 0; }
+inline bool             ImIsPowerOfTwoOrZero(int v)         { return (v & (v - 1)) == 0; }
 inline bool             ImIsPowerOfTwo(ImU64 v)             { return v != 0 && (v & (v - 1)) == 0; }
 inline int              ImUpperPowerOfTwo(int v)            { v--; v |= v >> 1; v |= v >> 2; v |= v >> 4; v |= v >> 8; v |= v >> 16; v++; return v; }
 inline unsigned int     ImCountSetBits(unsigned int v)      { unsigned int count = 0; while (v > 0) { v = v & (v - 1); count++; } return count; }
@@ -1423,9 +1424,10 @@ enum ImGuiNextWindowDataFlags_
     ImGuiNextWindowDataFlags_HasWindowFlags     = 1 << 8,
     ImGuiNextWindowDataFlags_HasChildFlags      = 1 << 9,
     ImGuiNextWindowDataFlags_HasRefreshPolicy   = 1 << 10,
-    ImGuiNextWindowDataFlags_HasViewport        = 1 << 11,
-    ImGuiNextWindowDataFlags_HasDock            = 1 << 12,
-    ImGuiNextWindowDataFlags_HasWindowClass     = 1 << 13,
+    ImGuiNextWindowDataFlags_HasAllowResizeFlags= 1 << 11,
+    ImGuiNextWindowDataFlags_HasViewport        = 1 << 12,
+    ImGuiNextWindowDataFlags_HasDock            = 1 << 13,
+    ImGuiNextWindowDataFlags_HasWindowClass     = 1 << 14,
 };
 
 // Storage for SetNexWindow** functions
@@ -1458,6 +1460,7 @@ struct ImGuiNextWindowData
     ImGuiWindowClass            WindowClass;
     ImVec2                      MenuBarOffsetMinVal;    // (Always on) This is not exposed publicly, so we don't clear it and it doesn't have a corresponding flag (could we? for consistency?)
     ImGuiWindowRefreshFlags     RefreshFlagsVal;
+    int                         AllowResizeFlagsVal;
 
     ImGuiNextWindowData()       { memset((void*)this, 0, sizeof(*this)); }
     inline void ClearFlags()    { HasFlags = ImGuiNextWindowDataFlags_None; }
@@ -2822,7 +2825,7 @@ struct ImGuiContext
     ImU32                   ColorEditSavedColor;                // RGB value with alpha set to 0.
     ImVec4                  ColorPickerRef;                     // Initial/reference color at the time of opening the color picker.
     ImGuiComboPreviewData   ComboPreviewData;
-    ImRect                  WindowResizeBorderExpectedRect;     // Expected border rect, switch to relative edit if moving
+    ImRect                  WindowResizeHandleExpectedRect;     // Expected handle rect, switch to relative edit if moving
     bool                    WindowResizeRelativeMode;
     short                   ScrollbarSeekMode;                  // 0: scroll to clicked location, -1/+1: prev/next page.
     float                   ScrollbarClickDeltaToGrabCenter;    // When scrolling to mouse location: distance between mouse and center of grab box, normalized in parent space.
@@ -3052,8 +3055,9 @@ struct IMGUI_API ImGuiWindow
     bool                    IsFallbackWindow;                   // Set on the "Debug##Default" window.
     bool                    IsExplicitChild;                    // Set when passed _ChildWindow, left to false by BeginDocked()
     bool                    HasCloseButton;                     // Set when the window has a close button (p_open != NULL)
-    signed char             ResizeBorderHovered;                // Current border being hovered for resize (-1: none, otherwise 0-3)
-    signed char             ResizeBorderHeld;                   // Current border being held for resize (-1: none, otherwise 0-3)
+    bool                    ResizingThisFrame;
+    signed char             ResizeHandleHovered;                // Current border/grip being hovered for resize (-1: none, 0-3: borders, 4-7: corner grips)
+    signed char             ResizeHandleHeld;                   // Current border/grip being held for resize (-1: none, 0-3: borders, 4-7: corner grips)
     short                   BeginCount;                         // Number of Begin() during the current frame (generally 0 or 1, 1+ if appending via multiple Begin/End pairs)
     short                   BeginCountPreviousFrame;            // Number of Begin() during the previous frame
     short                   BeginOrderWithinParent;             // Begin() order within immediate parent window, if we are a child window. Otherwise 0.
@@ -3687,6 +3691,7 @@ namespace ImGui
     inline ImVec2           WindowPosRelToAbs(ImGuiWindow* window, const ImVec2& p)  { ImVec2 off = window->DC.CursorStartPos; return ImVec2(p.x + off.x, p.y + off.y); }
     IMGUI_API void          SetNextWindowFlags(ImGuiWindowFlags flags, bool enabled);
     IMGUI_API void          SetNextWindowChildFlags(ImGuiChildFlags flags, bool enabled);
+    IMGUI_API void          SetNextWindowAllowResizeFlags(int allow_resize_flags);
 
     // Windows: Display Order and Focus Order
     IMGUI_API void          FocusWindow(ImGuiWindow* window, ImGuiFocusRequestFlags flags = 0);
@@ -4142,8 +4147,12 @@ namespace ImGui
     IMGUI_API bool          ScrollbarEx(const ImRect& bb, ImGuiID id, ImGuiAxis axis, ImS64* p_scroll_v, ImS64 avail_v, ImS64 contents_v, ImDrawFlags draw_rounding_flags = 0);
     IMGUI_API ImRect        GetWindowScrollbarRect(ImGuiWindow* window, ImGuiAxis axis);
     IMGUI_API ImGuiID       GetWindowScrollbarID(ImGuiWindow* window, ImGuiAxis axis);
-    IMGUI_API ImGuiID       GetWindowResizeCornerID(ImGuiWindow* window, int n); // 0..3: corners
-    IMGUI_API ImGuiID       GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir dir);
+    IMGUI_API ImGuiID       GetWindowResizeHandleID(ImGuiWindow* window, int n); // 0..3: borders: 4..7: corners
+#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+    inline ImGuiID          GetWindowResizeBorderID(ImGuiWindow* window, ImGuiDir n){ IM_ASSERT(n >= 0 && n < 4); return GetWindowResizeHandleID(window, (int)n); }
+    inline ImGuiID          GetWindowResizeCornerID(ImGuiWindow* window, int n)     { IM_ASSERT(n >= 0 && n < 4); const int remap[] = { 7, 6, 4, 5 }; return GetWindowResizeHandleID(window, remap[n]); } // Old ID used to be clockwise starting from bottom-right
+#endif
+    IMGUI_API bool          IsWindowResizingManual(ImGuiWindow* window);
     IMGUI_API void          ExtendHitBoxWhenNearViewportEdge(ImGuiWindow* window, ImRect* bb, float threshold, ImGuiAxis axis);
 
     // Widgets low-level behaviors
