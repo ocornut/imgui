@@ -7348,7 +7348,7 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             {
                 //GetForegroundDrawList()->AddText(GetMainViewport()->WorkPos, IM_COL32_WHITE, "Relative Mode");
                 border_target[axis] = border_target_rel_mode_for_axis;
-                if (g.IO.MouseDelta[axis] == 0.0f || (g.IO.MouseDelta[axis] > 0.0f) == (border_target_rel_mode_for_axis > border_target_abs_mode_for_axis))
+                if (g.IO.MouseDelta[axis] == 0.0f || (border_target_rel_mode_for_axis != border_target_abs_mode_for_axis && (g.IO.MouseDelta[axis] > 0.0f) == (border_target_rel_mode_for_axis > border_target_abs_mode_for_axis)))
                     ignore_resize = true;
             }
 
