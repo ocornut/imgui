@@ -8168,6 +8168,13 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
             ImVec2 avail_size_from_current_frame = ImVec2(window->SizeFull.x, window->SizeFull.y - (window->DecoOuterSizeY1 + window->DecoOuterSizeY2));
             ImVec2 avail_size_from_last_frame = window->InnerRect.GetSize() + scrollbar_sizes_from_last_frame;
             ImVec2 needed_size_from_last_frame = window_just_created ? ImVec2(0, 0) : window->ContentSize + window->WindowPadding * 2.0f;
+
+            // Remove scrollbars immediately when enlarging. Preserve previous-size behavior when shrinking measured content.
+            if (window_size_x_set_by_api && avail_size_from_current_frame.x > avail_size_from_last_frame.x)
+                use_current_size_for_scrollbar_x = true;
+            if (window_size_y_set_by_api && avail_size_from_current_frame.y > avail_size_from_last_frame.y)
+                use_current_size_for_scrollbar_y = true;
+
             float size_for_scrollbars_x = use_current_size_for_scrollbar_x ? avail_size_from_current_frame.x : avail_size_from_last_frame.x;
             float size_for_scrollbars_y = use_current_size_for_scrollbar_y ? avail_size_from_current_frame.y : avail_size_from_last_frame.y;
             bool scrollbar_x_prev = window->ScrollbarX;

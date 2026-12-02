@@ -64,6 +64,8 @@ Other Changes:
   - Resizing: relative mouse movement resizing mode (which is enabled when the
     border geometry of a window has moving, e.g. resizig a child window triggering
     parent window scroll) is also enabled when using resize grips. (#1710)
+  - Calling `SetNextWindowSize()` to grow a window size use current size
+    for scrollbar visibility evaluation. (#7252)
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
