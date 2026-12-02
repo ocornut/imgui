@@ -6995,8 +6995,8 @@ static ImVec2 CalcWindowAutoFitSize(ImGuiWindow* window, const ImVec2& size_cont
     const float decoration_h_without_scrollbars = window->DecoOuterSizeY1 + window->DecoOuterSizeY2 - window->ScrollbarSizes.y;
     ImVec2 size_pad = window->WindowPadding * 2.0f;
     ImVec2 size_desired;
-    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->Size.x;
-    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->Size.y;
+    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->SizeFull.x;
+    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->SizeFull.y;
 
     // Determine maximum window size
     // Child windows are laid within their parent (unless they are also popups/menus) and thus have no restriction
@@ -7256,8 +7256,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         if (g.ActiveIdIsJustActivated && has_pos_anchor)
         {
             const ImVec2 offset = window->Pos - (pos_anchor - window->Size * pos_pivot);
-            if (def.AxisMask & 1) g.ActiveIdClickOffset.x += offset.x;
-            if (def.AxisMask & 2) g.ActiveIdClickOffset.y += offset.y;
+            if (def.AxisMask & 1) { g.ActiveIdClickOffset.x += offset.x; }
+            if (def.AxisMask & 2) { g.ActiveIdClickOffset.y += offset.y; }
         }
 
         window->ResizingThisFrame = true;
