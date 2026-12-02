@@ -64,6 +64,9 @@ Other Changes:
   - Resizing: relative mouse movement resizing mode (which is enabled when the
     border geometry of a window has moving, e.g. resizig a child window triggering
     parent window scroll) is also enabled when using resize grips. (#1710)
+  - Resizing: allow manually resizing one axis while the other auto-fits (e.g.
+    using `SetNextWindowSize({0.0f, height}`. Corner dragging, double-click and
+    and keyboard/gamepad resizing preserve the auto-fitting axis. (#6382, #5053)
   - Resizing: fixed windows auto-fitting their width while preserving their height
     (e.g. using `SetNextWindowSize({0.f, 200.f})` becoming wider when collapsed
     due to unnecessary scrollbar compensation. (#6382)
