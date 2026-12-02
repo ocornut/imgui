@@ -72,6 +72,8 @@ Other Changes:
     due to unnecessary scrollbar compensation. (#6382)
   - Resizing: calling `SetNextWindowSize()` to grow a window size uses current size
     for scrollbar visibility evaluation. (#7252)
+  - Fixed BeginChild() with size 0 on an axis using previous content sizes when
+    no space was available on that axis, instead of using the minimum child size.
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
