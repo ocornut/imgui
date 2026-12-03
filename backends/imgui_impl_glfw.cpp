@@ -273,7 +273,7 @@ static bool ImGui_ImplGlfw_IsWayland()
 #endif
 }
 
-// Not static to allow third-party code to use that if they want to (but undocumented)
+// Not static, to allow third-party code to use that if they want to (but undocumented)
 ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode);
 ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(int keycode, int scancode)
 {
