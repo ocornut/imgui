@@ -314,9 +314,15 @@ static WGPUAdapter RequestAdapter(wgpu::Instance& instance)
         acquired_adapter = std::move(adapter);
     };
 
-    // Synchronously (wait until) acquire Adapter
-    wgpu::Future waitAdapterFunc { instance.RequestAdapter(&adapter_options, wgpu::CallbackMode::WaitAnyOnly, onRequestAdapter) };
-    wgpu::WaitStatus waitStatusAdapter = instance.WaitAny(waitAdapterFunc, UINT64_MAX);
+    // Synchronously (wait until) acquire Adapter. Try Core first, fall back to Compatibility.
+    const wgpu::FeatureLevel feature_levels[] = { wgpu::FeatureLevel::Core, wgpu::FeatureLevel::Compatibility };
+    wgpu::WaitStatus waitStatusAdapter = wgpu::WaitStatus::Success;
+    for (int n = 0; n < IM_COUNTOF(feature_levels) && !acquired_adapter; n++)
+    {
+        adapter_options.featureLevel = feature_levels[n];
+        wgpu::Future waitAdapterFunc { instance.RequestAdapter(&adapter_options, wgpu::CallbackMode::WaitAnyOnly, onRequestAdapter) };
+        waitStatusAdapter = instance.WaitAny(waitAdapterFunc, UINT64_MAX);
+    }
     IM_ASSERT(acquired_adapter != nullptr && waitStatusAdapter == wgpu::WaitStatus::Success && "Error on Adapter request");
     return acquired_adapter.MoveToCHandle();
 }
