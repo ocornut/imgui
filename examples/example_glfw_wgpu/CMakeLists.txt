@@ -194,7 +194,7 @@ endif()
 #     if IMGUI_DAWN_DIR is valid --> IMGUI_IMPL_WEBGPU_BACKEND_DAWN defined
 #     if IMGUI_WGPU_DIR is valid --> IMGUI_IMPL_WEBGPU_BACKEND_WGPU defined
 
-if(NOT EMSCRIPTEN) # WegGPU-Native settings
+if(NOT EMSCRIPTEN) # WebGPU-Native settings
     # Set IMGUI_IMPL_WEBGPU_BACKEND_XXXX based on the SDK (directory) used
     if(IMGUI_DAWN_DIR)
         target_compile_definitions(${IMGUI_EXECUTABLE} PUBLIC "IMGUI_IMPL_WEBGPU_BACKEND_DAWN")

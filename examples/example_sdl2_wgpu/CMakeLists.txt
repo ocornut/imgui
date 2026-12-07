@@ -42,7 +42,7 @@ set(CMAKE_CXX_STANDARD 20) # Dawn requires C++20
 # Dear ImGui
 set(IMGUI_DIR ../../)
 
-# ImGui example commons source files
+# ImGui example common source files
 set(IMGUI_EXAMPLE_SOURCE_FILES
         main.cpp
         # backend files
@@ -191,7 +191,7 @@ endif()
 #     if IMGUI_DAWN_DIR is valid --> IMGUI_IMPL_WEBGPU_BACKEND_DAWN enabled
 #     if IMGUI_WGPU_DIR is valid --> IMGUI_IMPL_WEBGPU_BACKEND_WGPU enabled
 
-if(NOT EMSCRIPTEN) # WegGPU-Native settings
+if(NOT EMSCRIPTEN) # WebGPU-Native settings
     if(IMGUI_DAWN_DIR)
         target_compile_definitions(${IMGUI_EXECUTABLE} PUBLIC "IMGUI_IMPL_WEBGPU_BACKEND_DAWN")
         if(NOT Dawn_FOUND)

@@ -3,7 +3,7 @@
 
 ## Windows with Visual Studio's IDE
 
-Use the provided project file (.vcxproj). Add to solution (imgui_examples.sln) if necessary.
+Use the provided project file (.vcxproj). Add it to the solution (imgui_examples.sln) if necessary.
 
 ## Windows with Visual Studio's CLI
 

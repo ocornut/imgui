@@ -3,13 +3,13 @@
 // Metal 4 requires Apple Silicon and macOS 26+.
 
 // Implemented features:
-//  [X] Renderer: User texture binding. Use 'MTLTexture.gpuResourceID' as texture identifier. Read the FAQ about ImTextureID/ImTextureRef!
+//  [X] Renderer: User texture binding. Use 'MTLTexture.gpuResourceID' as a texture identifier. Read the FAQ about ImTextureID/ImTextureRef!
 //  [X] Renderer: Large meshes support (64k+ vertices) even with 16-bit indices (ImGuiBackendFlags_RendererHasVtxOffset).
-//  [X] Renderer: Texture updates support for dynamic font atlas (ImGuiBackendFlags_RendererHasTextures).
+//  [X] Renderer: Texture update support for the dynamic font atlas (ImGuiBackendFlags_RendererHasTextures).
 // Missing features or Issues:
-//  [ ] Texture view pool support? Reevaluate which type to use for ImtextureID.
+//  [ ] Texture view pool support? Reevaluate which type to use for ImTextureID.
 
-// You can use unmodified imgui_impl_* files in your project. See examples/ folder for examples of using this.
+// You can use unmodified imgui_impl_* files in your project. See the examples/ folder for examples of using this.
 // Prefer including the entire imgui/ repository into your project (either as a copy or as a submodule), and only build the backends you need.
 // Learn about Dear ImGui:
 // - FAQ                  https://dearimgui.com/faq
@@ -33,7 +33,7 @@
 // framesInFlight must match the number of frames your application keeps in flight (e.g. the size of your own
 // command buffer/allocator ring). The backend uses it to size its own per-frame-in-flight resources (constant
 // buffer, vertex/index buffer cache) so the CPU never overwrites a slot the GPU may still be reading.
-// Follow "Getting Started" link and check examples/ folder to learn about using backends!
+// Follow the "Getting Started" link and check the examples/ folder to learn about using backends!
 IMGUI_IMPL_API bool ImGui_ImplMetal4_Init(id<MTLDevice> device, id<MTL4CommandQueue> commandQueue, int framesInFlight);
 IMGUI_IMPL_API void ImGui_ImplMetal4_Shutdown();
 // frameInFlightIndex must match the slot you use to index your own per-frame-in-flight resources

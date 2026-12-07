@@ -1,5 +1,5 @@
 // dear imgui: single-file wrapper include
-// We use this to validate compiling all *.cpp files in a same compilation unit.
+// We use this to validate compiling all *.cpp files in the same compilation unit.
 // Users of that technique (also called "Unity builds") can generally provide this themselves easily.
 
 // Do this:

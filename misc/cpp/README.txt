@@ -13,5 +13,5 @@ imgui-module:
   C++20 module binding
   https://github.com/stripe2933/imgui-module
 
-See more C++ related extension (fmt, RAII, syntactic sugar) on Wiki:
+See more C++ related extensions (fmt, RAII, syntactic sugar) on the Wiki:
   https://github.com/ocornut/imgui/wiki/Useful-Extensions#cness
