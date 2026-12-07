@@ -1237,7 +1237,9 @@ void ImGui_ImplGlfw_NewFrame()
         current_time = bd->Time + 0.00001;
     io.DeltaTime = bd->Time > 0.0 ? (float)(current_time - bd->Time) : (float)(1.0f / 60.0f);
     bd->Time = current_time;
+#if GLFW_HAS_LOCK_KEY_MODS
     bd->IsLockKeyMods = glfwGetInputMode(bd->Window, GLFW_LOCK_KEY_MODS) != 0;
+#endif
 
     bd->MouseIgnoreButtonUp = false;
     ImGui_ImplGlfw_UpdateMouseData();
@@ -1604,10 +1606,14 @@ static void ImGui_ImplGlfw_SetWindowAlpha(ImGuiViewport* viewport, float alpha)
 
 static void ImGui_ImplGlfw_UpdateWindow(ImGuiViewport* viewport)
 {
+#if GLFW_HAS_LOCK_KEY_MODS
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
     if (GLFWwindow* window = (GLFWwindow*)viewport->PlatformHandle)
         if (window != bd->Window && (bool)glfwGetInputMode(window, GLFW_LOCK_KEY_MODS) != bd->IsLockKeyMods)
             glfwSetInputMode(window, GLFW_LOCK_KEY_MODS, bd->IsLockKeyMods ? 1 : 0);
+#else
+    IM_UNUSED(viewport);
+#endif
 }
 
 static void ImGui_ImplGlfw_RenderWindow(ImGuiViewport* viewport, void*)
