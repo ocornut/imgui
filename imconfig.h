@@ -134,6 +134,15 @@
 //typedef void (*MyImDrawCallback)(const ImDrawList* draw_list, const ImDrawCmd* cmd, void* my_renderer_user_data);
 //#define ImDrawCallback MyImDrawCallback
 
+//---- Override IM_COL32() packed color encoding
+// Any setting other than the default will need custom backend support. The only standard backend that supports anything else than the default is DirectX9.)
+// Legacy big-endian systems are likely to want to use an alternative layout e.g. R_SHIFT=24, G_SHIFT=16, B_SHIFT=8, A_SHIFT=0, A_MASK=0x000000FF.)
+//#define IM_COL32_R_SHIFT    0
+//#define IM_COL32_G_SHIFT    8
+//#define IM_COL32_B_SHIFT    16
+//#define IM_COL32_A_SHIFT    24
+//#define IM_COL32_A_MASK     0xFF000000
+
 //---- Debug Tools: Macro to break in Debugger (we provide a default implementation of this in the codebase)
 // (use 'Metrics->Tools->Item Picker' to pick widgets with the mouse and break into them for easy debugging.)
 //#define IM_DEBUG_BREAK  IM_ASSERT(0)

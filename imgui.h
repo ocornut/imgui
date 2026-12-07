@@ -3025,16 +3025,20 @@ IM_MSVC_RUNTIME_CHECKS_RESTORE
 #endif
 
 // Helpers macros to generate 32-bit encoded colors
-// - User can declare their own format by #defining the 5 _SHIFT/_MASK macros in their imconfig file.
+// - You can declare your own format by defining the 5 IM_COL32_XXX_SHIFT/_MASK macros in your imconfig.h file.
 // - Any setting other than the default will need custom backend support. The only standard backend that supports anything else than the default is DirectX9.
+// - Legacy big-endian systems are likely to want to use an alternative layout e.g. R_SHIFT=24, G_SHIFT=16, B_SHIFT=8, A_SHIFT=0, A_MASK=0x000000FF.
+// - If you work on a retro system, try to understand the hardware and your software stack to avoid unnecessary conversion back and forth.
 #ifndef IM_COL32_R_SHIFT
 #ifdef IMGUI_USE_BGRA_PACKED_COLOR
+// BGRA (DX9 friendly)
 #define IM_COL32_R_SHIFT    16
 #define IM_COL32_G_SHIFT    8
 #define IM_COL32_B_SHIFT    0
 #define IM_COL32_A_SHIFT    24
 #define IM_COL32_A_MASK     0xFF000000
 #else
+// Default
 #define IM_COL32_R_SHIFT    0
 #define IM_COL32_G_SHIFT    8
 #define IM_COL32_B_SHIFT    16
