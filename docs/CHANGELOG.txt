@@ -64,6 +64,16 @@ Other Changes:
   - Resizing: relative mouse movement resizing mode (which is enabled when the
     border geometry of a window has moving, e.g. resizig a child window triggering
     parent window scroll) is also enabled when using resize grips. (#1710)
+  - Resizing: allow manually resizing one axis while the other auto-fits (e.g.
+    using `SetNextWindowSize({0.0f, height}`. Corner dragging, double-click and
+    and keyboard/gamepad resizing preserve the auto-fitting axis. (#6382, #5053)
+  - Resizing: fixed windows auto-fitting their width while preserving their height
+    (e.g. using `SetNextWindowSize({0.f, 200.f})` becoming wider when collapsed
+    due to unnecessary scrollbar compensation. (#6382)
+  - Resizing: calling `SetNextWindowSize()` to grow a window size uses current size
+    for scrollbar visibility evaluation. (#7252)
+  - Fixed BeginChild() with size 0 on an axis using previous content sizes when
+    no space was available on that axis, instead of using the minimum child size.
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
@@ -73,6 +83,18 @@ Other Changes:
     from top/bottom borders and by dragging corners vertically. (#6210, #8028, #1975)
   - Fixed "Color/Picker Widgets -> Overwrite default: XXXX" buttons from leading
     to an assert due to missing flags. (Regression in 1.92.9). (#9640) [@sequpt]
+- Backends:
+  - Allegro5, Metal, Metal4, OpenGL 2/3, SDLGPU3, SDLRenderer2/3, Vulkan, WGPU:
+    round scissor rectangle consistently across all backends so that accidentally
+    fractional ClipRect values gets interpreted the same way. (#9641, #4464) [@johmani]
+  - GLFW: on Windows/X11/Wayland, if GLFW_LOCK_KEY_MODS is set (GLFW 3.3+): translate
+    keypad presses when NumLock is disabled. (#9627) [@JamesWrigley]
+  - SDL2: on Windows/X11/Wayland, when NumLock is disabled, translate keypad presses
+    to their respective legacy alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
+  - SDL3: check for `SDLK_KP_xxxx keys` instead of `SDL_SCANCODE_KP_xxxx` scancodes,
+    which allows `SDL_SetHint(SDL_HINT_KEYCODE_OPTIONS, "hide_numpad")` to work.
+    Reverts 1.91.0 change following early SDL3 api as `SDLK_KP_xxx` values were
+    reintroduced shortly after. (#9627, #7761, #7762)
 
 
 -----------------------------------------------------------------------

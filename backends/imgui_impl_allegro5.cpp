@@ -230,7 +230,7 @@ void ImGui_ImplAllegro5_RenderDrawData(ImDrawData* draw_data)
 
                 // Apply scissor/clipping rectangle, Draw
                 ALLEGRO_BITMAP* texture = (ALLEGRO_BITMAP*)pcmd->GetTexID();
-                al_set_clipping_rectangle(clip_min.x, clip_min.y, clip_max.x - clip_min.x, clip_max.y - clip_min.y);
+                al_set_clipping_rectangle((int)clip_min.x, (int)clip_min.y, (int)clip_max.x - (int)clip_min.x, (int)clip_max.y - (int)clip_min.y);
 #if ALLEGRO_HAS_DRAW_INDEXED_PRIM
                 al_draw_indexed_prim(&vertices[0], bd->VertexDecl, texture, &indices[pcmd->IdxOffset], pcmd->ElemCount, ALLEGRO_PRIM_TRIANGLE_LIST);
 #else
@@ -359,7 +359,7 @@ static void ImGui_ImplAllegro5_SetClipboardText(ImGuiContext*, const char* text)
 }
 #endif
 
-// Not static to allow third-party code to use that if they want to (but undocumented)
+// Not static, to allow third-party code to use that if they want to (but undocumented)
 ImGuiKey ImGui_ImplAllegro5_KeyCodeToImGuiKey(int key_code);
 ImGuiKey ImGui_ImplAllegro5_KeyCodeToImGuiKey(int key_code)
 {

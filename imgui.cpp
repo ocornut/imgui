@@ -6975,7 +6975,8 @@ bool ImGui::BeginChildEx(const char* name, ImGuiID id, const ImVec2& size_arg, I
     // Forward size
     // Important: Begin() has special processing to switch condition to ImGuiCond_FirstUseEver for a given axis when ImGuiChildFlags_ResizeXXX is set.
     // (the alternative would to store conditional flags per axis, which is possible but more code)
-    const ImVec2 size_avail = GetContentRegionAvail();
+    // Clamp available size so a non-positive default doesn't enable auto-fit on an axis without AutoResizeX/Y.
+    const ImVec2 size_avail = ImMax(GetContentRegionAvail(), ImVec2(4.0f, 4.0f));
     const ImVec2 size_default((child_flags & ImGuiChildFlags_AutoResizeX) ? 0.0f : size_avail.x, (child_flags & ImGuiChildFlags_AutoResizeY) ? 0.0f : size_avail.y);
     ImVec2 size = CalcItemSize(size_arg, size_default.x, size_default.y);
 
@@ -7298,8 +7299,8 @@ static ImVec2 CalcWindowAutoFitSize(ImGuiWindow* window, const ImVec2& size_cont
     const float decoration_h_without_scrollbars = window->DecoOuterSizeY1 + window->DecoOuterSizeY2 - window->ScrollbarSizes.y;
     ImVec2 size_pad = window->WindowPadding * 2.0f;
     ImVec2 size_desired;
-    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->Size.x;
-    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->Size.y;
+    size_desired.x = (axis_mask & 1) ? size_contents.x + size_pad.x + decoration_w_without_scrollbars : window->SizeFull.x;
+    size_desired.y = (axis_mask & 2) ? size_contents.y + size_pad.y + decoration_h_without_scrollbars : window->SizeFull.y;
 
     // Determine maximum window size
     // Child windows are laid within their parent (unless they are also popups/menus) and thus have no restriction
@@ -7483,7 +7484,7 @@ static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const Im
     ImGuiWindowFlags flags = window->Flags;
     if (window->Collapsed || window->WasActive == false)
         return 0x00;
-    if ((flags & ImGuiWindowFlags_NoResize) || window->AutoFitFramesX > 0 || window->AutoFitFramesY > 0)
+    if ((flags & ImGuiWindowFlags_NoResize) || (window->AutoFitFramesX > 0 && window->AutoFitFramesY > 0)) // If only one of AutoFitFrames is set, it'll be filtered in UpdateWindowManualResize().
         return 0x00;
     if ((flags & ImGuiWindowFlags_AlwaysAutoResize) && (window->ChildFlags & (ImGuiChildFlags_ResizeX | ImGuiChildFlags_ResizeY)) == 0)
         return 0x00;
@@ -7512,6 +7513,11 @@ static int ImGui::UpdateWindowCalcAllowResizeFlags(ImGuiWindow* window, const Im
         if (pos_pivot.y == 0.0f) { allow_resize_flags &= ~0x34; } // Top + TL + TR
         if (pos_pivot.y == 1.0f) { allow_resize_flags &= ~0xC8; } // Bottom + BL + BR
     }
+
+    // Disable borders during single-axis auto-fit; UpdateWindowManualResize() filters the corner grip axes.
+    if (window->AutoFitFramesX > 0) { allow_resize_flags &= ~0x03; } // Left/Right
+    if (window->AutoFitFramesY > 0) { allow_resize_flags &= ~0x0C; } // Top/Bottom
+
     return allow_resize_flags;
 }
 
@@ -7525,6 +7531,8 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
     const float grip_hover_inner_size = (allow_resize_flags & 0xF0) ? IM_TRUNC(grip_draw_size * 0.75f) : 0.0f;
     const float grip_hover_outer_size = g.WindowsBorderHoverPadding;
 
+    // Keep handles available, but only let manual input drive axes which are not auto-fitting (allow_resize_axis_mask adds an additional constraint)
+    const int allow_resize_axis_mask = ((window->AutoFitFramesX > 0) ? 0x00 : 0x01) | ((window->AutoFitFramesY > 0) ? 0x00 : 0x02);
     int ret_auto_fit_mask = 0x00;
 
     ImRect clamp_rect = visibility_rect;
@@ -7575,31 +7583,35 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         if (!held)
             continue;
 
+        // Enable feedback regardless of being limited
+        window->ResizingThisFrame = true;
+        window->ResizeHandleHeld = (signed char)handle_n;
+        int resize_axis_mask = (def.AxisMask & allow_resize_axis_mask);
+        if (resize_axis_mask == 0x00)
+            continue;
+
         // Account for pixel-rounded positioning in the grab offset, keeping the correction fixed for this drag.
         if (g.ActiveIdIsJustActivated && has_pos_anchor)
         {
             const ImVec2 offset = window->Pos - (pos_anchor - window->Size * pos_pivot);
-            if (def.AxisMask & 1) g.ActiveIdClickOffset.x += offset.x;
-            if (def.AxisMask & 2) g.ActiveIdClickOffset.y += offset.y;
+            if (def.AxisMask & 1) { g.ActiveIdClickOffset.x += offset.x; }
+            if (def.AxisMask & 2) { g.ActiveIdClickOffset.y += offset.y; }
         }
 
-        window->ResizingThisFrame = true;
-        window->ResizeHandleHeld = (signed char)handle_n;
         if (g.IO.MouseDoubleClicked[0])
         {
             // Auto-fit when double-clicking
             // - Double-clicking a border auto-fits this axis, preserving the requested anchor or the opposite edge.
-            // - Corner grips auto-fit both axes, preserving the requested anchor or the top-left corner.
-            const int axis = (def.AxisMask == 0x01) ? 0 : 1;
+            // - Corner grips auto-fit available axes, preserving the requested anchor or the top-left corner.
             const ImVec2 pivot = has_pos_anchor ? pos_pivot : (is_border ? def.PivotN : ImVec2(0, 0));
             const ImVec2 anchor = has_pos_anchor ? pos_anchor : window->Pos + window->Size * pivot;
-            ImVec2 size_desired = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, def.AxisMask);
-            if (is_border)
-                size_desired[axis ^ 1] = window->SizeFull[axis ^ 1];
-            CalcResizePosSizeAfterConstraint(window, size_desired, def.AxisMask, anchor, pivot, &pos_target, &size_target);
-            ret_auto_fit_mask |= def.AxisMask; // Both axes for grips
-            if (is_border && size_target[axis ^ 1] != window->SizeFull[axis ^ 1])
-                ret_auto_fit_mask |= (1 << (axis ^ 1));
+            ImVec2 size_desired = CalcWindowAutoFitSize(window, window->ContentSizeIdeal, resize_axis_mask);
+            if ((resize_axis_mask & 0x01) == 0) { size_desired.x = window->SizeFull.x; }
+            if ((resize_axis_mask & 0x02) == 0) { size_desired.y = window->SizeFull.y; }
+            CalcResizePosSizeAfterConstraint(window, size_desired, resize_axis_mask, anchor, pivot, &pos_target, &size_target);
+            ret_auto_fit_mask |= resize_axis_mask; // Both axes for unrestricted grips
+            if (size_target.x != window->SizeFull.x) { ret_auto_fit_mask |= 0x01; }
+            if (size_target.y != window->SizeFull.y) { ret_auto_fit_mask |= 0x02; }
             window->ResizeHandleHovered = window->ResizeHandleHeld = (signed char)-1; // So handle doesn't show highlighted at new position
             ClearActiveID();
         }
@@ -7623,7 +7635,6 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
             const ImVec2 target_offset = ImLerp(window->Pos, window->Pos + window->Size, def.PosN) - handle_rect.Min; // Match ButtonBehavior() padding above.
             const ImVec2 target_abs = g.IO.MousePos - g.ActiveIdClickOffset + target_offset;
             ImVec2 target = target_abs;
-            int resize_axis_mask = def.AxisMask;
 
             // Keep the opposite corner/edge even if relative resizing suppresses movement on one axis.
             const ImVec2 pivot = has_pos_anchor ? pos_pivot : def.PivotN;
@@ -7668,9 +7679,9 @@ static int ImGui::UpdateWindowManualResize(ImGuiWindow* window, int allow_resize
         const int nav_resize_border_x = (allow_resize_flags & (1 << ImGuiDir_Right)) ? ImGuiDir_Right : ImGuiDir_Left;
         const int nav_resize_border_y = (allow_resize_flags & (1 << ImGuiDir_Down)) ? ImGuiDir_Down : ImGuiDir_Up;
         const ImVec2 nav_resize_corner = (nav_resize_grip != -1) ? GResizeHandleDefs[nav_resize_grip + 4].PosN : ImVec2(nav_resize_border_x == ImGuiDir_Right ? 1.0f : 0.0f, nav_resize_border_y == ImGuiDir_Down ? 1.0f : 0.0f);
-        if ((allow_resize_flags & 0xF3) == 0 || (has_pos_anchor && nav_resize_corner.x == pos_pivot.x))
+        if ((allow_resize_axis_mask & 0x01) == 0 || (allow_resize_flags & 0xF3) == 0 || (has_pos_anchor && nav_resize_corner.x == pos_pivot.x))
             nav_resize_dir.x = g.NavWindowingAccumDeltaSize.x = 0.0f;
-        if ((allow_resize_flags & 0xFC) == 0 || (has_pos_anchor && nav_resize_corner.y == pos_pivot.y))
+        if ((allow_resize_axis_mask & 0x02) == 0 || (allow_resize_flags & 0xFC) == 0 || (has_pos_anchor && nav_resize_corner.y == pos_pivot.y))
             nav_resize_dir.y = g.NavWindowingAccumDeltaSize.y = 0.0f;
         if (nav_resize_dir.x != 0.0f || nav_resize_dir.y != 0.0f)
         {
@@ -8422,7 +8433,8 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
         window->FontRefSize = g.FontSize; // Lock this to discourage calling window->CalcFontSize() outside of current window.
 
         // Depending on condition we use previous or current window size to compare against contents size to decide if a scrollbar should be visible.
-        // Those flags will be altered further down in the function depending on more conditions.
+        // - Those flags will be altered further down in the function depending on more conditions.
+        // - Can't just copy window_size_*_set_by_api -> use_current_size_for_scrollbar_*: because we can't tell if window was resized with same contents or if contents will adapt to new size. (#7252)
         bool use_current_size_for_scrollbar_x = window_just_created;
         bool use_current_size_for_scrollbar_y = window_just_created;
         if (window_size_x_set_by_api && window->ContentSizeExplicit.x != 0.0f)
@@ -8678,6 +8690,13 @@ bool ImGui::Begin(const char* name, bool* p_open, ImGuiWindowFlags flags)
             ImVec2 avail_size_from_current_frame = ImVec2(window->SizeFull.x, window->SizeFull.y - (window->DecoOuterSizeY1 + window->DecoOuterSizeY2));
             ImVec2 avail_size_from_last_frame = window->InnerRect.GetSize() + scrollbar_sizes_from_last_frame;
             ImVec2 needed_size_from_last_frame = window_just_created ? ImVec2(0, 0) : window->ContentSize + window->WindowPadding * 2.0f;
+
+            // Remove scrollbars immediately when enlarging. Preserve previous-size behavior when shrinking measured content.
+            if (window_size_x_set_by_api && avail_size_from_current_frame.x > avail_size_from_last_frame.x)
+                use_current_size_for_scrollbar_x = true;
+            if (window_size_y_set_by_api && avail_size_from_current_frame.y > avail_size_from_last_frame.y)
+                use_current_size_for_scrollbar_y = true;
+
             float size_for_scrollbars_x = use_current_size_for_scrollbar_x ? avail_size_from_current_frame.x : avail_size_from_last_frame.x;
             float size_for_scrollbars_y = use_current_size_for_scrollbar_y ? avail_size_from_current_frame.y : avail_size_from_last_frame.y;
             bool scrollbar_x_prev = window->ScrollbarX;

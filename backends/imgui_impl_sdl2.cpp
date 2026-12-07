@@ -26,6 +26,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
+//  2026-12-03: Inputs: Windows/X11/Wayland: when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-11-09: Inputs: iOS: restore SDL_StartTextInput()/SDL_StopTextInput() in IME handler for on-screen keyboard support. (#7636, #9474, #9617)
 //  2026-11-05: [Docking] macOS: fixed stuck down keys/buttons when they were held while the focused viewport gets destroyed. (#9121, #7853)
 //  2026-08-06: Fixed querying framebuffer scale when using Metal. (#5592)
@@ -180,6 +181,7 @@ struct ImGui_ImplSDL2_Data
     char                    BackendPlatformName[64];
     bool                    IsWayland;
     bool                    IsVulkan;
+    bool                    IsNumLockSupported;
     bool                    WantUpdateMonitors;
     ImVector<Uint32>        LastFrameDestroyedWindowIDs;
 
@@ -259,10 +261,14 @@ static void ImGui_ImplSDL2_PlatformSetImeData(ImGuiContext*, ImGuiViewport* view
     }
 }
 
-// Not static to allow third-party code to use that if they want to (but undocumented)
-ImGuiKey ImGui_ImplSDL2_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode);
-ImGuiKey ImGui_ImplSDL2_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode)
+// Not static, to allow third-party code to use that if they want to (but undocumented)
+ImGuiKey ImGui_ImplSDL2_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode, Uint16 mods);
+ImGuiKey ImGui_ImplSDL2_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode, Uint16 mods)
 {
+    // FIXME: toggling numlock while holding an affected key can get the other key stuck. Many backends, and heck, many apps are likely to fail on same issue.
+    ImGui_ImplSDL2_Data* bd = ImGui_ImplSDL2_GetBackendData();
+    const bool numlock = bd->IsNumLockSupported ? (mods & KMOD_NUM) != 0 : true;
+
     switch (keycode)
     {
         case SDLK_TAB: return ImGuiKey_Tab;
@@ -296,17 +302,17 @@ ImGuiKey ImGui_ImplSDL2_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode sca
         case SDLK_NUMLOCKCLEAR: return ImGuiKey_NumLock;
         case SDLK_PRINTSCREEN: return ImGuiKey_PrintScreen;
         case SDLK_PAUSE: return ImGuiKey_Pause;
-        case SDLK_KP_0: return ImGuiKey_Keypad0;
-        case SDLK_KP_1: return ImGuiKey_Keypad1;
-        case SDLK_KP_2: return ImGuiKey_Keypad2;
-        case SDLK_KP_3: return ImGuiKey_Keypad3;
-        case SDLK_KP_4: return ImGuiKey_Keypad4;
-        case SDLK_KP_5: return ImGuiKey_Keypad5;
-        case SDLK_KP_6: return ImGuiKey_Keypad6;
-        case SDLK_KP_7: return ImGuiKey_Keypad7;
-        case SDLK_KP_8: return ImGuiKey_Keypad8;
-        case SDLK_KP_9: return ImGuiKey_Keypad9;
-        case SDLK_KP_PERIOD: return ImGuiKey_KeypadDecimal;
+        case SDLK_KP_0: return numlock ? ImGuiKey_Keypad0 : ImGuiKey_Insert;
+        case SDLK_KP_1: return numlock ? ImGuiKey_Keypad1 : ImGuiKey_End;
+        case SDLK_KP_2: return numlock ? ImGuiKey_Keypad2 : ImGuiKey_DownArrow;
+        case SDLK_KP_3: return numlock ? ImGuiKey_Keypad3 : ImGuiKey_PageDown;
+        case SDLK_KP_4: return numlock ? ImGuiKey_Keypad4 : ImGuiKey_LeftArrow;
+        case SDLK_KP_5: return numlock ? ImGuiKey_Keypad5 : ImGuiKey_None;
+        case SDLK_KP_6: return numlock ? ImGuiKey_Keypad6 : ImGuiKey_RightArrow;
+        case SDLK_KP_7: return numlock ? ImGuiKey_Keypad7 : ImGuiKey_Home;
+        case SDLK_KP_8: return numlock ? ImGuiKey_Keypad8 : ImGuiKey_UpArrow;
+        case SDLK_KP_9: return numlock ? ImGuiKey_Keypad9 : ImGuiKey_PageUp;
+        case SDLK_KP_PERIOD: return numlock ? ImGuiKey_KeypadDecimal : ImGuiKey_Delete;
         case SDLK_KP_DIVIDE: return ImGuiKey_KeypadDivide;
         case SDLK_KP_MULTIPLY: return ImGuiKey_KeypadMultiply;
         case SDLK_KP_MINUS: return ImGuiKey_KeypadSubtract;
@@ -491,6 +497,7 @@ bool ImGui_ImplSDL2_ProcessEvent(const SDL_Event* event)
         {
             if (ImGui_ImplSDL2_GetViewportForWindowID(event->text.windowID) == nullptr)
                 return false;
+            //IMGUI_DEBUG_LOG("SDL_TEXTINPUT: '%s''\n", event->text.text);
             io.AddInputCharactersUTF8(event->text.text);
             return true;
         }
@@ -503,7 +510,7 @@ bool ImGui_ImplSDL2_ProcessEvent(const SDL_Event* event)
             //IMGUI_DEBUG_LOG("SDL_KEY%s : key=0x%08X ('%s'), scancode=%d ('%s'), mod=%X, windowID=%d, viewport=%08X\n",
             //    (event->type == SDL_KEYDOWN) ? "DOWN" : "UP  ", event->key.keysym.sym, SDL_GetKeyName(event->key.keysym.sym), event->key.keysym.scancode, SDL_GetScancodeName(event->key.keysym.scancode), event->key.keysym.mod, event->key.windowID, viewport ? viewport->ID : 0);
             ImGui_ImplSDL2_UpdateKeyModifiers((SDL_Keymod)event->key.keysym.mod);
-            ImGuiKey key = ImGui_ImplSDL2_KeyEventToImGuiKey(event->key.keysym.sym, event->key.keysym.scancode);
+            ImGuiKey key = ImGui_ImplSDL2_KeyEventToImGuiKey(event->key.keysym.sym, event->key.keysym.scancode, event->key.keysym.mod);
             io.AddKeyEvent(key, (event->type == SDL_KEYDOWN));
             io.SetKeyEventNativeData(key, (int)event->key.keysym.sym, (int)event->key.keysym.scancode, (int)event->key.keysym.scancode); // To support legacy indexing (<1.87 user code). Legacy backend uses SDLK_*** as indices to IsKeyXXX() functions.
             return true;
@@ -593,7 +600,8 @@ static bool ImGui_ImplSDL2_Init(SDL_Window* window, SDL_Renderer* renderer, void
     bd->Window = window;
     bd->WindowID = SDL_GetWindowID(window);
     bd->Renderer = renderer;
-    bd->IsWayland = strcmp(sdl_video_driver, "Wayland") == 0;
+    bd->IsWayland = strcmp(sdl_video_driver, "wayland") == 0;
+    bd->IsNumLockSupported = strcmp(sdl_video_driver, "windows") == 0 || strcmp(sdl_video_driver, "x11") == 0 || strcmp(sdl_video_driver, "Wayland") == 0;
 
     // Check and store if we are on a SDL backend that supports SDL_GetGlobalMouseState() and SDL_CaptureMouse()
     // ("wayland" and "rpi" don't support it, but we chose to use a white-list instead of a black-list)
@@ -602,7 +610,7 @@ static bool ImGui_ImplSDL2_Init(SDL_Window* window, SDL_Renderer* renderer, void
 #if SDL_HAS_CAPTURE_AND_GLOBAL_MOUSE
     const char* capture_and_global_state_whitelist[] = { "windows", "cocoa", "x11", "DIVE", "VMAN" };
     for (const char* item : capture_and_global_state_whitelist)
-        if (strncmp(sdl_video_driver, item, strlen(item)) == 0)
+        if (strcmp(sdl_video_driver, item) == 0)
         {
             bd->MouseCanUseGlobalState = true;
             bd->MouseCaptureMode = (strcmp(item, "x11") == 0) ? ImGui_ImplSDL2_MouseCaptureMode_EnabledAfterDrag : ImGui_ImplSDL2_MouseCaptureMode_Enabled;
