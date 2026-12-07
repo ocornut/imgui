@@ -257,6 +257,7 @@ struct ImGui_ImplGlfw_Data
     ImVec2                  LastValidMousePos;
     GLFWwindow*             KeyOwnerWindows[GLFW_KEY_LAST];
     bool                    IsWayland;
+    bool                    IsLockKeyMods;
     bool                    InstalledCallbacks;
     bool                    CallbacksChainForAllWindows;
     char                    BackendPlatformName[40];
@@ -750,6 +751,10 @@ static bool ImGui_ImplGlfw_Init(GLFWwindow* window, bool install_callbacks, Glfw
 #endif
     io.BackendFlags |= ImGuiBackendFlags_HasSetMousePos;          // We can honor io.WantSetMousePos requests (optional, rarely used)
 
+#if GLFW_HAS_LOCK_KEY_MODS
+    bd->IsLockKeyMods = glfwGetInputMode(window, GLFW_LOCK_KEY_MODS);
+#endif
+
     bool has_viewports = false;
 #ifndef __EMSCRIPTEN__
     has_viewports = true;
@@ -1232,6 +1237,7 @@ void ImGui_ImplGlfw_NewFrame()
         current_time = bd->Time + 0.00001;
     io.DeltaTime = bd->Time > 0.0 ? (float)(current_time - bd->Time) : (float)(1.0f / 60.0f);
     bd->Time = current_time;
+    bd->IsLockKeyMods = glfwGetInputMode(bd->Window, GLFW_LOCK_KEY_MODS) != 0;
 
     bd->MouseIgnoreButtonUp = false;
     ImGui_ImplGlfw_UpdateMouseData();
@@ -1596,6 +1602,14 @@ static void ImGui_ImplGlfw_SetWindowAlpha(ImGuiViewport* viewport, float alpha)
 }
 #endif
 
+static void ImGui_ImplGlfw_UpdateWindow(ImGuiViewport* viewport)
+{
+    ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
+    if (GLFWwindow* window = (GLFWwindow*)viewport->PlatformHandle)
+        if (window != bd->Window && (bool)glfwGetInputMode(window, GLFW_LOCK_KEY_MODS) != bd->IsLockKeyMods)
+            glfwSetInputMode(window, GLFW_LOCK_KEY_MODS, bd->IsLockKeyMods ? 1 : 0);
+}
+
 static void ImGui_ImplGlfw_RenderWindow(ImGuiViewport* viewport, void*)
 {
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
@@ -1662,6 +1676,7 @@ static void ImGui_ImplGlfw_InitMultiViewportSupport()
     platform_io.Platform_GetWindowFocus = ImGui_ImplGlfw_GetWindowFocus;
     platform_io.Platform_GetWindowMinimized = ImGui_ImplGlfw_GetWindowMinimized;
     platform_io.Platform_SetWindowTitle = ImGui_ImplGlfw_SetWindowTitle;
+    platform_io.Platform_UpdateWindow = ImGui_ImplGlfw_UpdateWindow;
     platform_io.Platform_RenderWindow = ImGui_ImplGlfw_RenderWindow;
     platform_io.Platform_SwapBuffers = ImGui_ImplGlfw_SwapBuffers;
 #if GLFW_HAS_WINDOW_ALPHA
