@@ -283,7 +283,7 @@ ImGuiKey ImGui_ImplGlfw_KeyToImGuiKey(GLFWwindow* window, int keycode, int scanc
     // GLFW reports keypad keys as such regardless of the NumLock state (see https://github.com/glfw/glfw/issues/946).
     // If the application enabled GLFW_LOCK_KEY_MODS we can tell when NumLock is off, and submit the navigation keys
     // that the keypad keys then act as. Note that macOS has no NumLock and GLFW never reports GLFW_MOD_NUM_LOCK there. (#9627)
-    const bool numlock = ((keycode >= GLFW_KEY_KP_0 && keycode <= GLFW_KEY_KP_EQUAL) && glfwGetInputMode(window, GLFW_LOCK_KEY_MODS)) ? (mods && GLFW_MOD_NUM_LOCK) : true;
+    const bool numlock = ((keycode >= GLFW_KEY_KP_0 && keycode <= GLFW_KEY_KP_EQUAL) && glfwGetInputMode(window, GLFW_LOCK_KEY_MODS)) ? (mods & GLFW_MOD_NUM_LOCK) : true;
 #else
     const bool numlock = true;
     IM_UNUSED(mods);
