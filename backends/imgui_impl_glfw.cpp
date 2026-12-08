@@ -32,7 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
-//  2026-12-08: [Docking] Avoid updating monitor work areas information every frame on macOS/Linux. Amend 2025-02-21 change. (#8415, #9646)
+//  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux. Amend 2025-02-21 change. (#9646, #8415)
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-09-15: [Docking] Fixed applying mouse cursor shapes to secondary viewports (broken in 1.92.6, 2025-12-10).
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
@@ -313,9 +313,10 @@ static ImGui_ImplGlfw_Data* ImGui_ImplGlfw_GetBackendData(GLFWwindow* window)
 }
 
 // Forward Declarations
-static void ImGui_ImplGlfw_UpdateMonitors();
 static void ImGui_ImplGlfw_InitMultiViewportSupport();
 static void ImGui_ImplGlfw_ShutdownMultiViewportSupport();
+static void ImGui_ImplGlfw_SetWindowMousePassthrough(ImGuiViewport* viewport, bool enabled);
+static void ImGui_ImplGlfw_UpdateMonitors();
 
 // Functions
 static bool ImGui_ImplGlfw_IsWayland()
@@ -1001,10 +1002,7 @@ static void ImGui_ImplGlfw_UpdateMouseData()
         // - [X] GLFW backend correctly reports this regardless of another viewport behind focused and dragged from (we need this to find a useful drag and drop target).
         // FIXME: This is currently only correct on Win32. See what we do below with the WM_NCHITTEST, missing an equivalent for other systems.
         // See https://github.com/glfw/glfw/issues/1236 if you want to help in making this a GLFW feature.
-#if GLFW_HAS_MOUSE_PASSTHROUGH
-        const bool window_no_input = (viewport->Flags & ImGuiViewportFlags_NoInputs) != 0;
-        glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH, window_no_input);
-#endif
+        ImGui_ImplGlfw_SetWindowMousePassthrough(viewport, (viewport->Flags & ImGuiViewportFlags_NoInputs) != 0);
 #if GLFW_HAS_MOUSE_PASSTHROUGH || GLFW_HAS_WINDOW_HOVERED
         if (glfwGetWindowAttrib(window, GLFW_HOVERED))
             mouse_viewport_id = viewport->ID;
@@ -1339,13 +1337,27 @@ struct ImGui_ImplGlfw_ViewportData
     bool        WindowOwned;
     int         IgnoreWindowPosEventFrame;
     int         IgnoreWindowSizeEventFrame;
+    int         LastMousePassthrough;       // Last value given to GLFW_MOUSE_PASSTHROUGH, -1 = never set
 #ifdef _WIN32
     WNDPROC     PrevWndProc;
 #endif
 
-    ImGui_ImplGlfw_ViewportData()  { memset((void*)this, 0, sizeof(*this)); IgnoreWindowSizeEventFrame = IgnoreWindowPosEventFrame = -1; }
+    ImGui_ImplGlfw_ViewportData()  { memset((void*)this, 0, sizeof(*this)); IgnoreWindowSizeEventFrame = IgnoreWindowPosEventFrame = LastMousePassthrough = -1; }
     ~ImGui_ImplGlfw_ViewportData() { IM_ASSERT(Window == nullptr); }
 };
+
+// Only call glfwSetWindowAttrib() when the value changes: e.g. on macOS setting it is costly even when the value doesn't change (#9646)
+static void ImGui_ImplGlfw_SetWindowMousePassthrough(ImGuiViewport* viewport, bool enabled)
+{
+    ImGui_ImplGlfw_ViewportData* vd = (ImGui_ImplGlfw_ViewportData*)viewport->PlatformUserData;
+    if (vd != nullptr && vd->LastMousePassthrough == (int)enabled)
+        return;
+#if GLFW_HAS_MOUSE_PASSTHROUGH
+    glfwSetWindowAttrib((GLFWwindow*)viewport->PlatformHandle, GLFW_MOUSE_PASSTHROUGH, enabled);
+#endif
+    if (vd != nullptr)
+        vd->LastMousePassthrough = (int)enabled;
+}
 
 static void ImGui_ImplGlfw_WindowCloseCallback(GLFWwindow* window)
 {

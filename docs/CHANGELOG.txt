@@ -99,8 +99,10 @@ Other Changes:
 Docking+Viewports Branch:
 
 - Backends:
-  - GLFW: avoid updating monitors work areas every frame on macOS, Linux. GLFW lacks
-    an event for work area changes, and Cocoa polling is not trivially fast.
+  - GLFW: avoid calling `glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH)`
+    every frame as Cocoa implementation is not trivially cheap. (#9646) [@Catalin2702]
+  - GLFW Avoid updating monitors work areas every frame on macOS, Linux.
+    GLFW lacks an event for work area changes, and Cocoa polling is not trivially cheap.
     Work area changes (macOS dock moving) may be missed. (#9646, #8415, #8558) [@Catalin2702]
 
 
