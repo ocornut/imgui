@@ -32,6 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
+//  2026-12-08: [Docking] Avoid updating monitor work areas information every frame on macOS/Linux. Amend 2025-02-21 change. (#8415, #9646)
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-09-15: [Docking] Fixed applying mouse cursor shapes to secondary viewports (broken in 1.92.6, 2025-12-10).
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
@@ -259,6 +260,7 @@ struct ImGui_ImplGlfw_Data
     bool                    IsWayland;
     bool                    IsLockKeyMods;
     bool                    InstalledCallbacks;
+    bool                    WantUpdateMonitors;
     bool                    CallbacksChainForAllWindows;
     char                    BackendPlatformName[40];
 #ifdef EMSCRIPTEN_USE_EMBEDDED_GLFW3
@@ -642,7 +644,9 @@ void ImGui_ImplGlfw_CharCallback(GLFWwindow* window, unsigned int c)
 
 void ImGui_ImplGlfw_MonitorCallback(GLFWmonitor*, int)
 {
-    // This function is technically part of the API even if we stopped using the callback, so leaving it around.
+    // Monitor connected/disconnected: refresh the list on next NewFrame (outside of Windows we don't poll every frame).
+    if (ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData())
+        bd->WantUpdateMonitors = true;
 }
 
 #ifdef EMSCRIPTEN_USE_EMBEDDED_GLFW3
@@ -1114,7 +1118,9 @@ static void ImGui_ImplGlfw_UpdateGamepads()
 
 static void ImGui_ImplGlfw_UpdateMonitors()
 {
+    ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
     ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
+    bd->WantUpdateMonitors = false;
     int monitors_count = 0;
     GLFWmonitor** glfw_monitors = glfwGetMonitors(&monitors_count);
 
@@ -1228,7 +1234,15 @@ void ImGui_ImplGlfw_NewFrame()
 
     // Setup main viewport size (every frame to accommodate for window resizing)
     ImGui_ImplGlfw_GetWindowSizeAndFramebufferScale(bd->Window, &io.DisplaySize, &io.DisplayFramebufferScale);
-    ImGui_ImplGlfw_UpdateMonitors();
+
+    // Update monitors
+    // - Windows: keep polling every frame to handle changes of work area when resizing task-bar (#8415).
+    // - Elsewhere: only on monitor callback, as querying the work area is costly e.g. on macOS (#9646). Same as SDL backends (#8558).
+#ifdef _WIN32
+    bd->WantUpdateMonitors = true;
+#endif
+    if (bd->WantUpdateMonitors)
+        ImGui_ImplGlfw_UpdateMonitors();
 
     // Setup time step
     // (Accept glfwGetTime() not returning a monotonically increasing value. Seems to happens on disconnecting peripherals and probably on VMs and Emscripten, see #6491, #6189, #6114, #3644)

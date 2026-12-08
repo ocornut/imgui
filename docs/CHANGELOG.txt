@@ -96,6 +96,13 @@ Other Changes:
     Reverts 1.91.0 change following early SDL3 api as `SDLK_KP_xxx` values were
     reintroduced shortly after. (#9627, #7761, #7762)
 
+Docking+Viewports Branch:
+
+- Backends:
+  - GLFW: avoid updating monitors work areas every frame on macOS, Linux. GLFW lacks
+    an event for work area changes, and Cocoa polling is not trivially fast.
+    Work area changes (macOS dock moving) may be missed. (#9646, #8415, #8558) [@Catalin2702]
+
 
 -----------------------------------------------------------------------
  VERSION 1.93.1 (Released 2026-11-26)
