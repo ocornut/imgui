@@ -32,7 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
-//  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux (amend 2025-02-21 change) (#9646, #8415). Avoid polling GLFW_HOVERED when viewports are disabled. 
+//  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux (amend 2025-02-21 change) (#9646, #8415). Avoid polling GLFW_HOVERED when viewports are disabled or on macOS.
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-09-15: [Docking] Fixed applying mouse cursor shapes to secondary viewports (broken in 1.92.6, 2025-12-10).
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
@@ -770,7 +770,7 @@ static bool ImGui_ImplGlfw_Init(GLFWwindow* window, bool install_callbacks, Glfw
     if (has_viewports)
         io.BackendFlags |= ImGuiBackendFlags_PlatformHasViewports;  // We can create multi-viewports on the Platform side (optional)
 #endif
-#if GLFW_HAS_MOUSE_PASSTHROUGH || GLFW_HAS_WINDOW_HOVERED
+#if GLFW_HAS_WINDOW_HOVERED && !defined(__APPLE__)
     io.BackendFlags |= ImGuiBackendFlags_HasMouseHoveredViewport; // We can call io.AddMouseViewportEvent() with correct data (optional)
 #endif
 
@@ -1009,7 +1009,7 @@ static void ImGui_ImplGlfw_UpdateMouseData()
         // FIXME: This is currently only correct on Win32. See what we do below with the WM_NCHITTEST, missing an equivalent for other systems.
         // See https://github.com/glfw/glfw/issues/1236 if you want to help in making this a GLFW feature.
         ImGui_ImplGlfw_SetWindowMousePassthrough(viewport, (viewport->Flags & ImGuiViewportFlags_NoInputs) != 0);
-#if GLFW_HAS_MOUSE_PASSTHROUGH || GLFW_HAS_WINDOW_HOVERED
+#if GLFW_HAS_WINDOW_HOVERED && !defined(__APPLE__)
         if (glfwGetWindowAttrib(window, GLFW_HOVERED))
             mouse_viewport_id = viewport->ID;
 #else

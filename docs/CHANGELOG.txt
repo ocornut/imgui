@@ -104,8 +104,9 @@ Docking+Viewports Branch:
   - GLFW: avoid updating monitors work areas every frame on macOS, Linux.
     GLFW lacks an event for work area changes, and Cocoa polling is not trivially cheap.
     Work area changes (macOS dock moving) may be missed. (#9646, #8415, #8558) [@Catalin2702]
-  - GLFW: avoid polling `GLFW_HOVERED` state when viewports are disabled as Cocoa
-    implementation is not trivially cheap. (#9646) [@Catalin2702]
+  - GLFW: avoid polling `GLFW_HOVERED` state when viewports are disabled or on macOS,
+    as Cocoa implementation is not trivially cheap. (#9646) [@Catalin2702]
+    `ImGuiBackendFlags_HasMouseHoveredViewport` gets disabled on macOS even with GLFW 3.3+.
 
 
 -----------------------------------------------------------------------
