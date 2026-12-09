@@ -419,7 +419,10 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
     [self.commandQueue waitForDrawable:drawable];
     [self.commandQueue commit:&commandBuffer count:1];
     [self.commandQueue signalDrawable:drawable];
-    [drawable present];
+    // In a transaction (live resize), present once the GPU work is done (below), or it lands in a later
+    // CATransaction than the window's new size.
+    if (!layer.presentsWithTransaction)
+        [drawable present];
 
     // Update and Render additional Platform Windows
     if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
@@ -435,6 +438,11 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
     [self.frameEvent notifyListener:self.frameListener atValue:v block:^(id<MTLSharedEvent>, uint64_t){
         dispatch_semaphore_signal(sema);
     }];
+    if (layer.presentsWithTransaction)
+    {
+        [self.frameEvent waitUntilSignaledValue:v timeoutMS:UINT64_MAX];
+        [drawable present];
+    }
 }
 
 -(void)shutdown
