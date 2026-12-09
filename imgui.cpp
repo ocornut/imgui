@@ -11885,10 +11885,16 @@ void ImGui::ItemSize(const ImVec2& size, float text_baseline_y)
 IM_MSVC_RUNTIME_CHECKS_RESTORE
 
 // Gets back to previous line and continue with horizontal layout
-//      offset_from_start_x == 0 : follow right after previous item
-//      offset_from_start_x != 0 : align to specified x position (relative to window/group left)
-//      spacing_w < 0            : use default spacing if offset_from_start_x == 0, no spacing if offset_from_start_x != 0
-//      spacing_w >= 0           : enforce spacing amount
+// - offset_from_start_x == 0 : follow right after previous item (COMMON)
+// - offset_from_start_x != 0 : align to specified x position (relative to window/group left) // (UNCOMMON) READ WARNING BELOW
+// - spacing_w < 0            : use default spacing if offset_from_start_x == 0 (COMMON), no spacing if offset_from_start_x != 0
+// - spacing_w >= 0           : enforce spacing amount (COMMON)
+// WARNING CONFUSING LEGACY API DESIGN.
+// - When using offset_from_start_x != 0.0f the position is affected by group/columns.
+// - It's a unique legacy API thing, initially designed to allow passing hard-coded values e.g. SameLine(100).
+// - But it means the value are not compatible with neither window-local GetCursorPos() neither absolute GetCursorScreenPos(). 
+// - The way forward is likely that we will redesign low-level layout helper.
+// - Consider manipulating cursor position instead of using this if it gets confusing. See #9057 for details.
 void ImGui::SameLine(float offset_from_start_x, float spacing_w)
 {
     ImGuiContext& g = *GImGui;
