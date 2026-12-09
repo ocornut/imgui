@@ -32,7 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
-//  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux. Amend 2025-02-21 change. (#9646, #8415)
+//  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux (amend 2025-02-21 change) (#9646, #8415). Avoid polling GLFW_HOVERED when viewports are disabled. 
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-09-15: [Docking] Fixed applying mouse cursor shapes to secondary viewports (broken in 1.92.6, 2025-12-10).
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
@@ -952,6 +952,7 @@ static void ImGui_ImplGlfw_UpdateMouseData()
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
     ImGuiIO& io = ImGui::GetIO();
     ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
+    const bool viewports_enabled = (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0;
 
     ImGuiID mouse_viewport_id = 0;
     const ImVec2 mouse_pos_prev = io.MousePos;
@@ -990,6 +991,11 @@ static void ImGui_ImplGlfw_UpdateMouseData()
                 io.AddMousePosEvent((float)mouse_x, (float)mouse_y);
             }
         }
+
+        // In single viewport mode the hovered viewport is ignored by core (always main viewport), and the main viewport never has _NoInputs:
+        // skip the GLFW_HOVERED/GLFW_MOUSE_PASSTHROUGH queries, which are costly e.g. on macOS (#9646).
+        if (!viewports_enabled)
+            continue;
 
         // (Optional) When using multiple viewports: call io.AddMouseViewportEvent() with the viewport the OS mouse cursor is hovering.
         // If ImGuiBackendFlags_HasMouseHoveredViewport is not set by the backend, Dear imGui will ignore this field and infer the information using its flawed heuristic.
