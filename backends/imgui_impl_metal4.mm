@@ -21,6 +21,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-09: [Docking] Draw a new viewport in the main viewport until macOS shows its window, so a torn-off window isn't missing for a few frames. (#9549)
 //  2026-11-16: [Docking] Fixed various multi-viewport related issues.
 //  2026-11-16: Worked around rendering artifacts by aligning 16-bit index buffer addresses to 4 bytes. / Fixed vertex/index buffers being reused by a later draw in the same frame. (#9622, #9625) / Remove the residency set from the command queue on shutdown so the queue can be reused.
 //  2026-11-05: [Docking] Present secondary viewport windows without vsync by default, matching other backends. Added ImGui_ImplMetal_SetDisplaySyncEnabled(). (#9501, #9608)
@@ -46,6 +47,9 @@ static void ImGui_ImplMetal_InitMultiViewportSupport();
 static void ImGui_ImplMetal_ShutdownMultiViewportSupport();
 static void ImGui_ImplMetal_CreateDeviceObjectsForPlatformWindows();
 static void ImGui_ImplMetal_InvalidateDeviceObjectsForPlatformWindows();
+#if TARGET_OS_OSX
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data);
+#endif
 
 #pragma mark - Support classes and structs
 
@@ -435,6 +439,11 @@ static void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4Comman
 void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4CommandBuffer> commandBuffer, id<MTL4RenderCommandEncoder> commandEncoder)
 {
     ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData();
+#if TARGET_OS_OSX
+    ImDrawData draw_data_with_appearing_viewports;
+    if (ImGui_ImplMetal_AddAppearingViewports(draw_data, &draw_data_with_appearing_viewports))
+        draw_data = &draw_data_with_appearing_viewports;
+#endif
     ImGui_ImplMetal4_RenderDrawData(draw_data, commandBuffer, commandEncoder, bd->SharedMetalContext.framebufferDescriptor);
 }
 
@@ -915,6 +924,7 @@ struct ImGuiViewportDataMetal
     void*                       Handle = nullptr;
     bool                        FirstFrame = true;
     bool                        PendingResizePresent = false;
+    int                         AppearingFrames = 4;    // Frames left to also draw it in the main viewport, until macOS shows its window
 };
 
 void ImGui_ImplMetal4_SetDisplaySyncEnabled(bool enabled)
@@ -1039,6 +1049,38 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     bd->SharedMetalContext.eventValues[frameSlot] = @(eventValue);
     [bd->SharedMetalContext.commandQueue signalEvent:bd->SharedMetalContext.events[frameSlot] value:eventValue];
 }
+
+#if TARGET_OS_OSX
+// macOS shows a new window 2-3 frames after it is made: until then, also draw the viewport in the main viewport,
+// at the same desktop coordinates, so a torn-off window doesn't go missing. Capped for a window made behind another app.
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data)
+{
+    if (draw_data->OwnerViewport != ImGui::GetMainViewport() || !(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable))
+        return false;
+    ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
+    bool added = false;
+    for (int i = 1; i < platform_io.Viewports.Size; i++)
+    {
+        ImGuiViewport* viewport = platform_io.Viewports[i];
+        if (ImGuiViewportDataMetal* data = (ImGuiViewportDataMetal*)viewport->RendererUserData) // No data: its window is made after this, in UpdatePlatformWindows()
+        {
+            if (data->AppearingFrames > 0 && (((__bridge NSWindow*)data->Handle).occlusionState & NSWindowOcclusionStateVisible))
+                data->AppearingFrames = 0;
+            if (data->AppearingFrames == 0)
+                continue;
+            data->AppearingFrames--;
+        }
+        if (viewport->DrawData == nullptr)
+            continue;
+        if (!added)
+            *out_draw_data = *draw_data;
+        added = true;
+        for (ImDrawList* draw_list : viewport->DrawData->CmdLists)
+            out_draw_data->AddDrawList(draw_list);
+    }
+    return added;
+}
+#endif
 
 static void ImGui_ImplMetal_InitMultiViewportSupport()
 {
