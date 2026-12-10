@@ -12,13 +12,12 @@
 
 #if TARGET_OS_OSX
 #import <Cocoa/Cocoa.h>
-#import <CoreVideo/CoreVideo.h>
 #else
 #import <UIKit/UIKit.h>
 #endif
 
 #import <Metal/Metal.h>
-#import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include "imgui.h"
 #include "imgui_impl_metal4.h"
@@ -37,6 +36,7 @@ typedef void (^RenderCallback)(CAMetalLayer* layer, CGSize viewSize, CGFloat sca
 @interface MetalLayerView : NSView <CALayerDelegate>
 @property (nonatomic, strong) CAMetalLayer* metalLayer;
 @property (nonatomic, copy) RenderCallback renderCallback;
+@property (nonatomic, strong) CADisplayLink* displayLink;
 @end
 
 @implementation MetalLayerView
@@ -95,6 +95,26 @@ typedef void (^RenderCallback)(CAMetalLayer* layer, CGSize viewSize, CGFloat sca
         CGFloat scale = self.window.backingScaleFactor ?: NSScreen.mainScreen.backingScaleFactor;
         _renderCallback(_metalLayer, self.bounds.size, scale);
     }
+}
+
+-(void)startDisplayLink
+{
+    _displayLink = [self displayLinkWithTarget:self selector:@selector(displayLinkFired:)];
+    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+}
+
+-(void)stopDisplayLink
+{
+    [_displayLink invalidate];
+    _displayLink = nil;
+}
+
+-(void)displayLinkFired:(CADisplayLink*)link
+{
+    // During a live resize AppKit redraws the layer in its resize transaction. A redraw from here would present
+    // in a transaction that never commits and starve the drawable pool.
+    if (!self.inLiveResize)
+        [self setNeedsDisplay:YES];
 }
 
 @end
@@ -184,9 +204,6 @@ typedef void (^RenderCallback)(CAMetalLayer* layer, CGSize viewSize, CGFloat sca
 @property (nonatomic, strong) dispatch_semaphore_t inFlightSemaphore;
 @property (nonatomic, strong) MTLSharedEventListener* frameListener;
 @property (nonatomic, assign) uint64_t frameCount;
-#if TARGET_OS_OSX
-@property (nonatomic, assign) CVDisplayLinkRef displayLink;
-#endif
 @end
 
 #define FRAMES_IN_FLIGHT 2
@@ -291,33 +308,8 @@ typedef void (^RenderCallback)(CAMetalLayer* layer, CGSize viewSize, CGFloat sca
         [weakSelf renderWithLayer:layer viewSize:viewSize scaleFactor:scaleFactor];
     };
 
-#if TARGET_OS_OSX
-    CVDisplayLinkCreateWithActiveCGDisplays(&_displayLink);
-    CVDisplayLinkSetOutputCallback(_displayLink, &displayLinkCallback, (__bridge void*)self.metalView);
-    CVDisplayLinkStart(_displayLink);
-#else
     [self.metalView startDisplayLink];
-#endif
 }
-
-#if TARGET_OS_OSX
-static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
-                                     const CVTimeStamp* now,
-                                     const CVTimeStamp* outputTime,
-                                     CVOptionFlags flagsIn,
-                                     CVOptionFlags* flagsOut,
-                                     void* context)
-{
-    MetalLayerView* view = (__bridge MetalLayerView*)context;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        // During a live resize AppKit redraws the layer in its resize transaction. A redraw from here would present
-        // in a transaction that never commits and starve the drawable pool.
-        if (!view.inLiveResize)
-            [view setNeedsDisplay:YES];
-    });
-    return kCVReturnSuccess;
-}
-#endif
 
 -(void)renderWithLayer:(CAMetalLayer*)layer viewSize:(CGSize)viewSize scaleFactor:(CGFloat)scaleFactor
 {
@@ -332,7 +324,7 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
 
 #if TARGET_OS_OSX
     // Present in AppKit's resize transaction during a live resize, so the content follows the window frame
-    // (see displayLinkCallback). Async otherwise, to not stall every frame.
+    // (see displayLinkFired:). Async otherwise, to not stall every frame.
     layer.presentsWithTransaction = self.metalView.inLiveResize;
 #endif
 
@@ -447,16 +439,7 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink,
 
 -(void)shutdown
 {
-#if TARGET_OS_OSX
-    if (_displayLink)
-    {
-        CVDisplayLinkStop(_displayLink);
-        CVDisplayLinkRelease(_displayLink);
-        _displayLink = NULL;
-    }
-#else
     [self.metalView stopDisplayLink];
-#endif
 
     ImGui_ImplMetal4_Shutdown();
 #if TARGET_OS_OSX
