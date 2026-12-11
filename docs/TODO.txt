@@ -106,9 +106,9 @@ It's mostly a bunch of personal notes, probably incomplete. Feel free to query i
  - docking: B: ordering currently held in tab bar should be implicitly held by windows themselves (also see #2304)
  - docking: B- tab bar: the order/focus restoring code could be part of TabBar and not DockNode? (#8)
  - docking: B~ rework code to be able to lazily create tab bar instance in a single place. The _Unsorted tab flag could be replacing a trailing-counter in DockNode?
- - docking: B~ fully track windows/settings reference in dock nodes. perhaps find a representation that allows facilitate use of dock builder functions.
- - docking: B~ Unreal style document system (requires low-level controls of dockspace serialization fork/copy/delete). this is mostly working but the DockBuilderXXX api are not exposed/finished.
- - docking: B: when docking outer, perform size locking on neighbors nodes the same way we do it with splitters, so other nodes are not resized.
+ - docking: B~ fully track windows/settings reference in dock nodes. perhaps find a representation that facilitates use of dock builder functions.
+ - docking: B~ Unreal style document system (requires low-level controls of dockspace serialization fork/copy/delete). this is mostly working but the DockBuilderXXX APIs are not exposed/finished.
+ - docking: B: when docking outer, perform size locking on neighboring nodes the same way we do it with splitters, so other nodes are not resized.
  - docking: B~ central node resizing behavior incorrect.
  - docking: B: changing title font/style per-window is not supported as dock nodes are created in NewFrame.
  - docking: B- dock node inside its own viewports creates 1 temporary viewport per window on startup before ditching them (doesn't affect the user nor request platform windows to be created, but unnecessary)
@@ -116,14 +116,14 @@ It's mostly a bunch of personal notes, probably incomplete. Feel free to query i
  - docking: B- single visible node part of a hidden split hierarchy (OnlyNodeWithWindows != NULL) should show a normal title bar (not a tab bar)
  - docking: B~ SetNextWindowDock() calls (with conditional) -> defer everything to DockContextUpdate (repro: Documents->[X]Windows->Dock 1 elsewhere->Click Redock All
  - docking: B~ tidy up tab list popup buttons features (available with manual tab-bar, see ImGuiTabBarFlags_NoTabListPopupButton code, not used by docking nodes)
- - docking: B- SetNextWindowDockId(0) with a second Begin() in the frame will asserts
+ - docking: B- SetNextWindowDockId(0) with a second Begin() in the frame will assert
  - docking: B: resize grip drawn in host window typically appears under scrollbar.
  - docking: B: resize grip auto-resize on multiple node hierarchy doesn't make much sense or should be improved?
  - docking: B- SetNextWindowFocus() doesn't seem to apply if the window is hidden this frame, need repro (#4)
  - docking: B- resizing a dock tree small currently has glitches (overlapping collapse and close button, etc.)
  - docking: B- dpi: look at interaction with the hi-dpi and multi-dpi stuff.
- - docking: B- tab bar: appearing on first frame with a dumb layout would do less harm that not appearing? (when behind dynamic branch) or store titles + render in EndTabBar()
- - docking: B- tab bar: make selected tab always shows its full title?
+ - docking: B- tab bar: appearing on first frame with a dumb layout would do less harm than not appearing? (when behind dynamic branch) or store titles + render in EndTabBar()
+ - docking: B- tab bar: make selected tab always show its full title?
  - docking: B- hide close button on single tab bar?
  - docking: B- nav: design interactions so nav controls can dock/undock
  - docking: B- dockspace: flag to lock the dock tree and/or sizes (ImGuiDockNodeFlags_Locked?)

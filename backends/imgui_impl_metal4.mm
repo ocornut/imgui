@@ -54,7 +54,7 @@ static void ImGui_ImplMetal_InvalidateDeviceObjectsForPlatformWindows();
 struct ImGui_Metal4_ConstantData
 {
     // 1 projection matrix is encoded as 4x4 float.
-    // Store up to 64 of them in same constant buffer, so multiple viewports can use same constant buffer.
+    // Store up to 64 of them in the same constant buffer, so multiple viewports can use the same constant buffer.
     float ModelViewProjectionMatrix[METAL_IMGUI_VIEWPORTS_PER_CHUNK][4][4];
 };
 
@@ -100,7 +100,7 @@ struct ImGui_Metal4_ConstantData
 @property (nonatomic, strong) NSMutableArray<NSMutableArray<Metal4Buffer*>*>* buffersInFlight; // per frame slot: buffers used since its last NewFrame(), may still be read by the GPU
 @property (nonatomic, strong) NSObject*                     bufferCacheLock;
 @property (nonatomic, assign) double                        lastBufferCachePurge;
-@property (nonatomic, strong) NSArray<id<MTLSharedEvent>>*  events; // for tracking when a commands are complete to reset allocator
+@property (nonatomic, strong) NSArray<id<MTLSharedEvent>>*  events; // for tracking when commands are complete to reset allocator
 @property (nonatomic, strong) NSMutableArray<NSNumber*>*    eventValues; // last value signaled on each event
 @property (nonatomic, strong) NSArray<id<MTL4CommandAllocator>>* commandAllocators;
 @property (nonatomic, strong) NSMutableArray<NSMutableArray<id<MTLBuffer>>*>*  constantBuffers;
@@ -862,7 +862,7 @@ fragment half4 fragment_main(VertexOut in [[stage_in]],
 //--------------------------------------------------------------------------------------------------------
 // MULTI-VIEWPORT / PLATFORM INTERFACE SUPPORT
 // This is an _advanced_ and _optional_ feature, allowing the back-end to create and handle multiple viewports simultaneously.
-// If you are new to dear imgui or creating a new binding for dear imgui, it is recommended that you completely ignore this section first..
+// If you are new to Dear ImGui or creating a new binding for Dear ImGui, it is recommended that you completely ignore this section at first.
 //--------------------------------------------------------------------------------------------------------
 
 struct ImGuiViewportDataMetal

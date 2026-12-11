@@ -370,7 +370,7 @@ void ImGui::ShowDemoWindow(bool* p_open)
 
     // Examples Apps (accessible from the "Examples" menu)
     if (demo_data.ShowMainMenuBar)          { ShowExampleAppMainMenuBar(); }
-    if (demo_data.ShowAppDockSpace)         { ShowExampleAppDockSpace(&demo_data.ShowAppDockSpace); } // Important: Process the Docking app first, as explicit DockSpace() nodes needs to be submitted early (read comments near the DockSpace function)
+    if (demo_data.ShowAppDockSpace)         { ShowExampleAppDockSpace(&demo_data.ShowAppDockSpace); } // Important: Process the Docking app first, as explicit DockSpace() nodes need to be submitted early (read comments near the DockSpace function)
     if (demo_data.ShowAppDocuments)         { ShowExampleAppDocuments(&demo_data.ShowAppDocuments); } // ...process the Document app next, as it may also use a DockSpace()
     if (demo_data.ShowAppAssetsBrowser)     { ShowExampleAppAssetsBrowser(&demo_data.ShowAppAssetsBrowser); }
     if (demo_data.ShowAppConsole)           { ShowExampleAppConsole(&demo_data.ShowAppConsole); }
@@ -2577,13 +2577,13 @@ static void DemoWindowWidgetsQueryingStatuses()
 
         // Calling IsItemHovered() after begin returns the hovered status of the title bar.
         // This is useful in particular if you want to create a context menu associated to the title bar of a window.
-        // This will also work when docked into a Tab (the Tab replace the Title Bar and guarantee the same properties).
+        // This will also work when docked into a Tab (the Tab replaces the Title Bar and guarantees the same properties).
         static bool test_window = false;
         ImGui::Checkbox("Hovered/Active tests after Begin() for title bar testing", &test_window);
         if (test_window)
         {
             // FIXME-DOCK: This window cannot be docked within the ImGui Demo window, this will cause a feedback loop and get them stuck.
-            // Could we fix this through an ImGuiWindowClass feature? Or an API call to tag our parent as "don't skip items"?
+            // Could we fix this through a ImGuiWindowClass feature? Or an API call to tag our parent as "don't skip items"?
             ImGui::Begin("Title bar Hovered/Active tests", &test_window);
             if (ImGui::BeginPopupContextItem()) // <-- This is using IsItemHovered()
             {
@@ -10986,18 +10986,18 @@ struct ImGuiDemoDockspaceArgs
 //    ImGui::NewFrame(); + ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode); // Create a dockspace in main viewport, where central node is transparent.
 // Demonstrate using DockSpace() to create an explicit docking node within an existing window, with various options.
 // Read https://github.com/ocornut/imgui/wiki/Docking for details.
-// The reasons we do not use DockSpaceOverViewport() in this demo is because:
+// The reasons we do not use DockSpaceOverViewport() in this demo are because:
 // - (1) we allow the host window to be floating/moveable instead of filling the viewport (when args->IsFullscreen == false)
 //       which is mostly to showcase the idea that DockSpace() may be submitted anywhere.
 //       Also see 'Demo->Examples->Documents' for a less abstract version of this.
 // - (2) we allow the host window to have padding (when args->UsePadding == true)
-// - (3) we expose variety of other flags.
+// - (3) we expose a variety of other flags.
 static void ShowExampleAppDockSpaceAdvanced(ImGuiDemoDockspaceArgs* args, bool* p_open)
 {
     ImGuiDockNodeFlags dockspace_flags = args->DockSpaceFlags;
 
     // We are using the ImGuiWindowFlags_NoDocking flag to make the parent window not dockable into,
-    // because it would be confusing to have two docking targets within each others.
+    // because it would be confusing to have two docking targets within each other.
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking;
     if (args->IsFullscreen)
     {
@@ -11021,7 +11021,7 @@ static void ShowExampleAppDockSpaceAdvanced(ImGuiDemoDockspaceArgs* args, bool* 
     // Important: note that we proceed even if Begin() returns false (aka window is collapsed).
     // This is because we want to keep our DockSpace() active. If a DockSpace() is inactive,
     // all active windows docked into it will lose their parent and become undocked.
-    // We cannot preserve the docking relationship between an active window and an inactive docking, otherwise
+    // We cannot preserve the docking relationship between an active window and an inactive dockspace, otherwise
     // any change of dockspace/settings would lead to windows being stuck in limbo and never being visible.
     if (!args->KeepWindowPadding)
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -11033,7 +11033,7 @@ static void ShowExampleAppDockSpaceAdvanced(ImGuiDemoDockspaceArgs* args, bool* 
         ImGui::PopStyleVar(2);
 
     // Submit the DockSpace widget inside our window
-    // - Note that the id here is different from the one used by DockSpaceOverViewport(), so docking state won't get transfered between "Basic" and "Advanced" demos.
+    // - Note that the id here is different from the one used by DockSpaceOverViewport(), so docking state won't get transferred between "Basic" and "Advanced" demos.
     // - If we made the ShowExampleAppDockSpaceBasic() calculate its own ID and pass it to DockSpaceOverViewport() the ID could easily match.
     ImGuiID dockspace_id = ImGui::GetID("MyDockSpace");
     ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), dockspace_flags);
@@ -11066,7 +11066,7 @@ void ShowExampleAppDockSpace(bool* p_open)
     else
         ShowExampleAppDockSpaceAdvanced(&args, p_open);
 
-    // Refocus our window to minimize perceived loss of focus when changing mode (caused by the fact that each use a different window, which would not happen in a real app)
+    // Refocus our window to minimize perceived loss of focus when changing mode (caused by the fact that each uses a different window, which would not happen in a real app)
     if (opt_demo_mode_changed)
         ImGui::SetNextWindowFocus();
     ImGui::Begin("Examples: Dockspace", p_open, ImGuiWindowFlags_MenuBar);
@@ -11254,18 +11254,18 @@ void ShowExampleAppDocuments(bool* p_open)
     enum Target
     {
         Target_None,
-        Target_Tab,                 // Create documents as local tab into a local tab bar
+        Target_Tab,                 // Create documents as local tabs into a local tab bar
         Target_DockSpaceAndWindow   // Create documents as regular windows, and create an embedded dockspace
     };
     static Target opt_target = Target_Tab;
     static bool opt_reorderable = true;
     static ImGuiTabBarFlags opt_fitting_flags = ImGuiTabBarFlags_FittingPolicyDefault_;
 
-    // When (opt_target == Target_DockSpaceAndWindow) there is the possibily that one of our child Document window (e.g. "Eggplant")
+    // When (opt_target == Target_DockSpaceAndWindow) there is the possibility that one of our child Document windows (e.g. "Eggplant")
     // that we emit gets docked into the same spot as the parent window ("Example: Documents").
     // This would create a problematic feedback loop because selecting the "Eggplant" tab would make the "Example: Documents" tab
     // not visible, which in turn would stop submitting the "Eggplant" window.
-    // We avoid this problem by submitting our documents window even if our parent window is not currently visible.
+    // We avoid this problem by submitting our document windows even if our parent window is not currently visible.
     // Another solution may be to make the "Example: Documents" window use the ImGuiWindowFlags_NoDocking.
 
     bool window_contents_visible = ImGui::Begin("Example: Documents", p_open, ImGuiWindowFlags_MenuBar);

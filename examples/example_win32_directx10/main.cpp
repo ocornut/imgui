@@ -248,7 +248,7 @@ bool CreateDeviceD3D(HWND hWnd)
 
     // Disable DXGI's default Alt+Enter fullscreen behavior.
     // - You are free to leave this enabled, but it will not work properly with multiple viewports.
-    // - This must be done for all windows associated to the device. Our DX11 backend does this automatically for secondary viewports that it creates.
+    // - This must be done for all windows associated with the device. Our DX11 backend does this automatically for secondary viewports that it creates.
     IDXGIFactory* pSwapChainFactory;
     if (SUCCEEDED(g_pSwapChain->GetParent(IID_PPV_ARGS(&pSwapChainFactory))))
     {

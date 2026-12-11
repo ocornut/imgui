@@ -71,7 +71,7 @@ All loaded fonts' glyphs are rendered into a single texture atlas ahead of time.
 ![empty squares](https://github.com/user-attachments/assets/68b50fb5-8b9d-4c38-baec-6ac384f06d26)
 
 Some solutions:
-- You may reduce oversampling, e.g. `font_config.OversampleH = 1`; this will halve your texture size at the cost of quality. Note that `imgui_freetype` won't need oversampling and will generally output better resuls.
+- You may reduce oversampling, e.g. `font_config.OversampleH = 1`; this will halve your texture size at the cost of quality. Note that `imgui_freetype` won't need oversampling and will generally output better results.
   Note that while OversampleH = 2 looks visibly very close to 3 in most situations, with OversampleH = 1 the quality drop will be noticeable. Read about oversampling [here](https://github.com/nothings/stb/blob/master/tests/oversample).
 - Reduce glyph ranges by calculating them from source localization data.
   You can use the `ImFontGlyphRangesBuilder` for this purpose and rebuild your atlas between frames when new characters are needed. This will be the biggest win!
@@ -547,7 +547,7 @@ ImGui::Text(u8"こんにちは");   // this will always be encoded as UTF-8
 ImGui::Text("こんにちは");     // the encoding of this depends on compiler settings/flags and may be incorrect.
 ```
 
-Since C++20, because the C++ committee hate its users, they decided to change the `u8""` syntax to not return `const char*` but a new type `const char8_t*` which doesn't cast to `const char*`.
+Since C++20, because the C++ committee hates its users, it decided to change the `u8""` syntax to not return `const char*` but a new type `const char8_t*` which doesn't cast to `const char*`.
 Because of this, usage of `u8""` in C++20 is a little more tedious:
 ```cpp
 ImGui::Text((const char*)u8"こんにちは");

@@ -16,7 +16,7 @@ WHEN TO UPDATE?
 
 - Keeping your copy of Dear ImGui updated regularly is recommended.
 - It is generally safe and recommended to sync to the latest commit in 'master' or 'docking'
-  branches. The library is fairly stable and regressions tends to be fixed fast when reported.
+  branches. The library is fairly stable and regressions tend to be fixed fast when reported.
 
 HOW TO UPDATE?
 
@@ -27,8 +27,8 @@ HOW TO UPDATE?
   - or you may '#define IMGUI_USER_CONFIG "my_config_file.h"' globally from your build system to
     specify a custom path for your imconfig.h file and instead not have to modify the default one.
 - Read the `Breaking Changes` section (in imgui.cpp or here in the Changelog).
-- If you have a problem with a missing function/symbols, search for its name in the code, there will likely be a comment about it.
-- If you are copying this repository in your codebase, please leave the demo and documentations files in there, they will be useful.
+- If you have a problem with a missing function/symbol, search for its name in the code; there will likely be a comment about it.
+- If you are copying this repository in your codebase, please leave the demo and documentation files in there, they will be useful.
 - You may diff your previous Changelog with the one you just copied and read that diff.
 - You may enable `IMGUI_DISABLE_OBSOLETE_FUNCTIONS` in imconfig.h to forcefully disable legacy names and symbols.
   Doing it every once in a while is a good way to make sure you are not using obsolete symbols. Dear ImGui is in active development,
@@ -250,7 +250,7 @@ Docking+Viewports Branch:
   - Fixed a crash related to toggling visibility of different windows in a dock
     hierarchy hosted by a secondary viewport. (#9631) [@fabrisdnl, @ocornut]
 - Backends:
-  - SDL2, SDL3: on macOS: fixed stuck down keys/buttons when they were held while thee
+  - SDL2, SDL3: on macOS: fixed stuck down keys/buttons when they were held while the
     focused viewport gets destroyed (Regression on macOS in 1.91.1) (#9121, #7853)
   - Win32: make windows appear with `::SetWindowPos()` w/ `SWP_NOOWNERZORDER` instead
     of unparenting + `ShowWindow()`. Fixes missing taskbar icon for newly appearing
@@ -924,7 +924,7 @@ Docking+Viewports Branch:
     change when docked. (#9355, #9443) [@reybits]
 - Backends:
   - Metal4: added multi-viewport support. (#9465, #9451) [@hoffstadt]
-  - Vulkan: fixed use after-free when using multi-viewports with dynamic rendering.
+  - Vulkan: fixed use-after-free when using multi-viewports with dynamic rendering.
     (#9390, #9468) [@vikhik, @Turtle-PB]
 
 

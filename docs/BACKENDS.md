@@ -267,7 +267,7 @@ void MyImGuiBackend_RenderDrawData(ImDrawData* draw_data)
                 // - Clipping coordinates are provided in ImGui coordinate space:
                 //   - For a given viewport, draw_data->DisplayPos == viewport->Pos and draw_data->DisplaySize == viewport->Size
                 //   - In a single viewport application, draw_data->DisplayPos == (0,0) and draw_data->DisplaySize == io.DisplaySize, but always use GetMainViewport()->Pos/Size instead of hardcoding those values.
-                //   - In the interest of supporting multi-viewport applications (see 'docking' branch on github),
+                //   - In the interest of supporting multi-viewport applications (see 'docking' branch on GitHub),
                 //     always subtract draw_data->DisplayPos from clipping bounds to convert them to your viewport space.
                 // - Note that pcmd->ClipRect contains Min+Max bounds. Some graphics APIs may use Min+Max, others may use Min+Size (size being Max-Min)
                 ImVec2 clip_min((pcmd->ClipRect.x - clip_off.x) * clip_scale.x, (pcmd->ClipRect.y - clip_off.y) * clip_scale.y);

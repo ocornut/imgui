@@ -6,7 +6,7 @@
 // - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
 // - Introduction, links and more at the top of imgui.cpp
 
-// FIXME: Multi-viewports is not yet functional in this example: backend and render code would set to set current context.
+// FIXME: Multi-viewports is not yet functional in this example: backend and render code would need to set the current context.
 
 #define GL_SILENCE_DEPRECATION
 #import <Cocoa/Cocoa.h>
