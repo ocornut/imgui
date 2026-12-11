@@ -74,6 +74,10 @@ Other Changes:
     for scrollbar visibility evaluation. (#7252)
   - Fixed BeginChild() with size 0 on an axis using previous content sizes when
     no space was available on that axis, instead of using the minimum child size.
+- Tables:
+  - With `ImGuiTableFlags_SizingStretchProp`: fixed a division per zero in when
+    initializing new columns. Was not very harmful but detectable by UBSan. (#9647)
+    (1st frame auto-size output for parent is still a bit wonky.)
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)

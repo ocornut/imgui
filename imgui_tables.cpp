@@ -1060,7 +1060,7 @@ void ImGui::TableUpdateLayout(ImGuiTable* table)
             {
                 if (column->InitStretchWeightOrWidth > 0.0f)
                     column->StretchWeight = column->InitStretchWeightOrWidth;
-                else if (table_sizing_policy == ImGuiTableFlags_SizingStretchProp)
+                else if (table_sizing_policy == ImGuiTableFlags_SizingStretchProp && stretch_sum_width_auto > 0.0f && column->WidthAuto > 0.0f) // FIXME-WIP #9647
                     column->StretchWeight = (column->WidthAuto / stretch_sum_width_auto) * count_stretch;
                 else
                     column->StretchWeight = 1.0f;
