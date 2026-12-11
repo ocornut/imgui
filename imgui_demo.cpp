@@ -2,17 +2,17 @@
 // (demo code)
 
 // Help:
-// - Read FAQ at http://dearimgui.com/faq
+// - Read the FAQ at http://dearimgui.com/faq
 // - Call and read ImGui::ShowDemoWindow() in imgui_demo.cpp. All applications in examples/ are doing that.
 // - Need help integrating Dear ImGui in your codebase?
 //   - Read Getting Started https://github.com/ocornut/imgui/wiki/Getting-Started
-//   - Read 'Programmer guide' in imgui.cpp for notes on how to setup Dear ImGui in your codebase.
-// Read top of imgui.cpp and imgui.h for many details, documentation, comments, links.
+//   - Read 'Programmer guide' in imgui.cpp for notes on how to set up Dear ImGui in your codebase.
+// Read the top of imgui.cpp and imgui.h for many details, documentation, comments, links.
 // Get the latest version at https://github.com/ocornut/imgui
 
 // How to easily locate code?
 // - Use Tools->Item Picker to debug break in code by clicking any widgets: https://github.com/ocornut/imgui/wiki/Debug-Tools
-// - Browse pthom's online imgui_explorer: web version the demo w/ source code browser: https://pthom.github.io/imgui_explorer
+// - Browse pthom's online imgui_explorer: web version of the demo w/ source code browser: https://pthom.github.io/imgui_explorer
 // - Find a visible string and search for it in the code!
 
 //---------------------------------------------------
@@ -26,7 +26,7 @@
 // likely leading you to poorer usage of the library.
 // Everything in this file will be stripped out by the linker if you don't call ImGui::ShowDemoWindow().
 // If you want to link core Dear ImGui in your shipped builds but want a thorough guarantee that the demo will not be
-// linked, you can setup your imconfig.h with #define IMGUI_DISABLE_DEMO_WINDOWS and those functions will be empty.
+// linked, you can set up your imconfig.h with #define IMGUI_DISABLE_DEMO_WINDOWS and those functions will be empty.
 // In another situation, whenever you have Dear ImGui available you probably want this to be available for reference.
 // Thank you,
 // -Your beloved friend, imgui_demo.cpp (which you won't delete)
@@ -40,7 +40,7 @@
 // We do this IN THE DEMO because we want:
 // - to gather code and data in the same place.
 // - to make the demo source code faster to read, faster to change, smaller in size.
-// - it is also a convenient way of storing simple UI related information as long as your function
+// - it is also a convenient way of storing simple UI-related information as long as your function
 //   doesn't need to be reentrant or used in multiple threads.
 // This might be a pattern you will want to use in your code, but most of the data you would be working
 // with in a complex codebase is likely going to be stored outside your functions.
@@ -53,9 +53,9 @@
 // - We never omit the ImGui:: prefix when calling functions, even though most code here is in the same namespace.
 // - We try to declare static variables in the local scope, as close as possible to the code using them.
 // - We never use any of the helpers/facilities used internally by Dear ImGui, unless available in the public API.
-// - We never use maths operators on ImVec2/ImVec4. For our other sources files we use them, and they are provided
-//   by imgui.h using the IMGUI_DEFINE_MATH_OPERATORS define. For your own sources file they are optional
-//   and require you either enable those, either provide your own via IM_VEC2_CLASS_EXTRA in imconfig.h.
+// - We never use maths operators on ImVec2/ImVec4. For our other source files we use them, and they are provided
+//   by imgui.h using the IMGUI_DEFINE_MATH_OPERATORS define. For your own source files they are optional
+//   and require you to either enable those or provide your own via IM_VEC2_CLASS_EXTRA in imconfig.h.
 //   Because we can't assume anything about your support of maths operators, we cannot use them in imgui_demo.cpp.
 
 // Navigating this file:
@@ -440,7 +440,7 @@ void ImGui::ShowDemoWindow(bool* p_open)
         return;
     }
 
-    // Most framed widgets share a common width settings. Remaining width is used for the label.
+    // Most framed widgets share a common width setting. Remaining width is used for the label.
     // The width of the frame may be changed with PushItemWidth() or SetNextItemWidth().
     // - Positive value for absolute size, negative value for right-alignment.
     // - The default value is about GetWindowWidth() * 0.65f.
@@ -1578,10 +1578,10 @@ static void DemoWindowWidgetsDataTypes()
         // - 8/16/32/64-bits
         // - integer/float/double
         // To avoid polluting the public API with all possible combinations, we use the ImGuiDataType enum
-        // to pass the type, and passing all arguments by pointer.
+        // to pass the type, and pass all arguments by pointer.
         // This is the reason the test code below creates local variables to hold "zero" "one" etc. for each type.
         // In practice, if you frequently use a given type that is not covered by the normal API entry points,
-        // you can wrap it yourself inside a 1 line function which can take typed argument as value instead of void*,
+        // you can wrap it yourself inside a 1 line function which can take typed arguments by value instead of void*,
         // and then pass their address to the generic function. For example:
         //   bool MySliderU64(const char *label, u64* value, u64 min = 0, u64 max = 0, const char* format = "%lld")
         //   {
@@ -1963,10 +1963,10 @@ static void DemoWindowWidgetsImages()
 
         // Below we are displaying the font texture because it is the only texture we have access to inside the demo!
         // Read description about ImTextureID/ImTextureRef and FAQ for details about texture identifiers.
-        // If you use one of the default imgui_impl_XXXX.cpp rendering backend, they all have comments at the top
+        // If you use one of the default imgui_impl_XXXX.cpp rendering backends, they all have comments at the top
         // of their respective source file to specify what they are using as texture identifier, for example:
-        // - The imgui_impl_dx11.cpp renderer expect a 'ID3D11ShaderResourceView*' pointer.
-        // - The imgui_impl_opengl3.cpp renderer expect a GLuint OpenGL texture identifier, etc.
+        // - The imgui_impl_dx11.cpp renderer expects a 'ID3D11ShaderResourceView*' pointer.
+        // - The imgui_impl_opengl3.cpp renderer expects a GLuint OpenGL texture identifier, etc.
         // So with the DirectX11 backend, you call ImGui::Image() with a 'ID3D11ShaderResourceView*' cast to ImTextureID.
         // - If you decided that ImTextureID = MyEngineTexture*, then you can pass your MyEngineTexture* pointers
         //   to ImGui::Image(), and gather width/height through your own functions, etc.
@@ -2037,7 +2037,7 @@ static void DemoWindowWidgetsListBoxes()
     if (ImGui::TreeNode("List Boxes"))
     {
         IMGUI_DEMO_MARKER("Widgets/List Boxes");
-        // BeginListBox() is essentially a thin wrapper to using BeginChild()/EndChild()
+        // BeginListBox() is essentially a thin wrapper around BeginChild()/EndChild()
         // using the ImGuiChildFlags_FrameStyle flag for stylistic changes + displaying a label.
         // You may be tempted to simply use BeginChild() directly. However note that BeginChild() requires EndChild()
         // to always be called (inconsistent with BeginListBox()/EndListBox()).
@@ -2269,7 +2269,7 @@ static void DemoWindowWidgetsPlotting()
         //ImGui::SameLine(); HelpMarker("Consider using ImPlot instead!");
 
         // Fill an array of contiguous float values to plot
-        // Tip: If your float aren't contiguous but part of a structure, you can pass a pointer to your first float
+        // Tip: If your floats aren't contiguous but part of a structure, you can pass a pointer to your first float
         // and the sizeof() of your structure in the "stride" parameter.
         static float values[90] = {};
         static int values_offset = 0;
@@ -2612,10 +2612,10 @@ static void DemoWindowWidgetsSelectables()
     {
         IMGUI_DEMO_MARKER("Widgets/Selectables");
         // Selectable() has 2 overloads:
-        // - The one taking "bool selected" as a read-only selection information.
+        // - The one taking "bool selected" as read-only selection information.
         //   When Selectable() has been clicked it returns true and you can alter selection state accordingly.
-        // - The one taking "bool* p_selected" as a read-write selection information (convenient in some cases)
-        // The earlier is more flexible, as in real application your selection may be stored in many different ways
+        // - The one taking "bool* p_selected" as read-write selection information (convenient in some cases)
+        // The former is more flexible, as in a real application your selection may be stored in many different ways
         // and not necessarily inside a bool value (e.g. in flags within objects, as an external list, etc).
         IMGUI_DEMO_MARKER("Widgets/Selectables/Basic");
         if (ImGui::TreeNode("Basic"))
@@ -3137,7 +3137,7 @@ static void DemoWindowWidgetsSelectionAndMultiSelect(ImGuiDemoWindowData* demo_d
         // Demonstrate dynamic item list + deletion support using the BeginMultiSelect/EndMultiSelect API.
         // In order to support Deletion without any glitches you need to:
         // - (1) If items are submitted in their own scrolling area, submit contents size SetNextWindowContentSize() ahead of time to prevent one-frame readjustment of scrolling.
-        // - (2) Items needs to have persistent ID Stack identifier = ID needs to not depends on their index. PushID(index) = KO. PushID(item_id) = OK. This is in order to focus items reliably after a selection.
+        // - (2) Items need to have persistent ID Stack identifiers = IDs need to not depend on their index. PushID(index) = KO. PushID(item_id) = OK. This is in order to focus items reliably after a selection.
         // - (3) BeginXXXX process
         // - (4) Focus process
         // - (5) EndXXXX process
@@ -3357,7 +3357,7 @@ static void DemoWindowWidgetsSelectionAndMultiSelect(ImGuiDemoWindowData* demo_d
 
         // Demonstrate supporting multiple-selection in a tree.
         // - We don't use linear indices for selection user data, but our ExampleTreeNode* pointer directly!
-        //   This showcase how SetNextItemSelectionUserData() never assume indices!
+        //   This showcases how SetNextItemSelectionUserData() never assumes indices!
         // - The difficulty here is to "interpolate" from RangeSrcItem to RangeDstItem in the SetAll/SetRange request.
         //   We want this interpolation to match what the user sees: in visible order, skipping closed nodes.
         //   This is implemented by our TreeGetNextNodeInVisibleOrder() user-space helper.
@@ -3451,7 +3451,7 @@ static void DemoWindowWidgetsSelectionAndMultiSelect(ImGuiDemoWindowData* demo_d
                 }
 
                 // Interpolate in *user-visible order* AND only *over opened nodes*.
-                // If you have a sequential mapping tables (e.g. generated after a filter/search pass) this would be simpler.
+                // If you have a sequential mapping table (e.g. generated after a filter/search pass) this would be simpler.
                 // Here the tricks are that:
                 // - we store/maintain ExampleTreeNode::IndexInParent which allows implementing a linear iterator easily, without searches, without recursion.
                 //   this could be replaced by a search in parent, aka 'int index_in_parent = curr_node->Parent->Childs.find_index(curr_node)'
@@ -4003,12 +4003,12 @@ static void DemoWindowWidgetsText()
             // UTF-8 test with Japanese characters
             // (Needs a suitable font? Try "Google Noto" or "Arial Unicode". See docs/FONTS.md for details.)
             // - From C++11 you can use the u8"my text" syntax to encode literal strings as UTF-8
-            // - For earlier compiler, you may be able to encode your sources as UTF-8 (e.g. in Visual Studio, you
+            // - For earlier compilers, you may be able to encode your sources as UTF-8 (e.g. in Visual Studio, you
             //   can save your source files as 'UTF-8 without signature').
             // - FOR THIS DEMO FILE ONLY, BECAUSE WE WANT TO SUPPORT OLD COMPILERS, WE ARE *NOT* INCLUDING RAW UTF-8
             //   CHARACTERS IN THIS SOURCE FILE. Instead we are encoding a few strings with hexadecimal constants.
             //   Don't do this in your application! Please use u8"text in any language" in your application!
-            // Note that characters values are preserved even by InputText() if the font cannot be displayed,
+            // Note that character values are preserved even by InputText() if the font cannot be displayed,
             // so you can safely copy & paste garbled characters into another application.
             ImGui::TextWrapped(
                 "CJK text will only appear if the font was loaded with the appropriate CJK character ranges. "
@@ -4345,7 +4345,7 @@ static void DemoWindowWidgetsTooltips()
             "tooltip activation details across your application. You may however decide to use custom "
             "flags for a specific tooltip instance.");
 
-        // The following examples are passed for documentation purpose but may not be useful to most users.
+        // The following examples are passed for documentation purposes but may not be useful to most users.
         // Passing ImGuiHoveredFlags_ForTooltip to IsItemHovered() will pull ImGuiHoveredFlags flags values from
         // 'style.HoverFlagsForTooltipMouse' or 'style.HoverFlagsForTooltipNav' depending on whether mouse or keyboard/gamepad is being used.
         // With default settings, ImGuiHoveredFlags_ForTooltip is equivalent to ImGuiHoveredFlags_DelayShort + ImGuiHoveredFlags_Stationary.
@@ -5628,7 +5628,7 @@ static void DemoWindowPopups()
     if (!ImGui::CollapsingHeader("Popups & Modal windows"))
         return;
 
-    // The properties of popups windows are:
+    // The properties of popup windows are:
     // - They block normal mouse hovering detection outside them. (*)
     // - Unless modal, they can be closed by clicking anywhere outside them, or by pressing ESCAPE.
     // - Their visibility state (~bool) is held internally by Dear ImGui instead of being held by the programmer as
@@ -5644,7 +5644,7 @@ static void DemoWindowPopups()
     //   if (ImGui::Button("Open")) ImGui::OpenPopup("MyPopup"); if (ImGui::BeginPopup("MyPopup")) { [...] EndPopup(); }
 
     // With popups we have to go through a library call (here OpenPopup) to manipulate the visibility state.
-    // This may be a bit confusing at first but it should quickly make sense. Follow on the examples below.
+    // This may be a bit confusing at first but it should quickly make sense. Follow the examples below.
 
     if (ImGui::TreeNode("Popups"))
     {
@@ -5927,7 +5927,7 @@ namespace
 // We are passing our own identifier to TableSetupColumn() to facilitate identifying columns in the sorting code.
 // This identifier will be passed down into ImGuiTableSortSpec::ColumnUserID.
 // But it is possible to omit the user id parameter of TableSetupColumn() and just use the column index instead! (ImGuiTableSortSpec::ColumnIndex)
-// If you don't use sorting, you will generally never care about giving column an ID!
+// If you don't use sorting, you will generally never care about giving a column an ID!
 enum MyItemColumnID
 {
     MyItemColumnID_ID,
@@ -5944,8 +5944,8 @@ struct MyItem
     int         Quantity;
 
     // We have a problem which is affecting _only this demo_ and should not affect your code:
-    // As we don't rely on std:: or other third-party library to compile dear imgui, we only have reliable access to qsort(),
-    // however qsort doesn't allow passing user data to comparing function.
+    // As we don't rely on std:: or other third-party libraries to compile Dear ImGui, we only have reliable access to qsort(),
+    // however qsort doesn't allow passing user data to the comparison function.
     // As a workaround, we are storing the sort specs in a static/global for the comparing function to access.
     // In your own use case you would probably pass the sort specs to your sorting/comparing functions directly and not use a global.
     // We could technically call ImGui::TableGetSortSpecs() in CompareWithSortSpecs(), but considering that this function is called
@@ -6117,13 +6117,13 @@ static void DemoWindowTables()
 
     // About Styling of tables
     // Most settings are configured on a per-table basis via the flags passed to BeginTable() and TableSetupColumns APIs.
-    // There are however a few settings that a shared and part of the ImGuiStyle structure:
+    // There are however a few settings that are shared and part of the ImGuiStyle structure:
     //   style.CellPadding                          // Padding within each cell
     //   style.Colors[ImGuiCol_TableHeaderBg]       // Table header background
     //   style.Colors[ImGuiCol_TableBorderStrong]   // Table outer and header borders
     //   style.Colors[ImGuiCol_TableBorderLight]    // Table inner borders
     //   style.Colors[ImGuiCol_TableRowBg]          // Table row background when ImGuiTableFlags_RowBg is enabled (even rows)
-    //   style.Colors[ImGuiCol_TableRowBgAlt]       // Table row background when ImGuiTableFlags_RowBg is enabled (odds rows)
+    //   style.Colors[ImGuiCol_TableRowBgAlt]       // Table row background when ImGuiTableFlags_RowBg is enabled (odd rows)
 
     // Demos
     if (open_action != -1)
@@ -6132,7 +6132,7 @@ static void DemoWindowTables()
     {
         IMGUI_DEMO_MARKER("Tables/Basic");
         // Here we will showcase three different ways to output a table.
-        // They are very simple variations of a same thing!
+        // They are very simple variations of the same thing!
 
         // [Method 1] Using TableNextRow() to create a new row, and TableSetColumnIndex() to select the column.
         // In many situations, this is the most flexible and easy to use pattern.
@@ -7686,7 +7686,7 @@ static void DemoWindowTables()
 
     // In this example we'll expose most table flags and settings.
     // For specific flags and settings refer to the corresponding section for more detailed explanation.
-    // This section is mostly useful to experiment with combining certain flags or settings with each others.
+    // This section is mostly useful to experiment with combining certain flags or settings with each other.
     //ImGui::SetNextItemOpen(true, ImGuiCond_Once); // [DEBUG]
     if (open_action != -1)
         ImGui::SetNextItemOpen(open_action != 0);
@@ -8316,7 +8316,7 @@ static void DemoWindowInputs()
         // - Multiple locations may be interested in same chord! Routing helps find a winner.
         // - Every frame, we resolve all claims and assign one owner if the modifiers are matching.
         // - The lower-level function is 'bool SetShortcutRouting()', returns true when caller got the route.
-        // - Most of the times, SetShortcutRouting() is not called directly. User mostly calls Shortcut() with routing flags.
+        // - Most of the time, SetShortcutRouting() is not called directly. User mostly calls Shortcut() with routing flags.
         // - If you call Shortcut() WITHOUT any routing option, it uses ImGuiInputFlags_RouteFocused.
         // TL;DR: Most uses will simply be:
         // - Shortcut(ImGuiMod_Ctrl | ImGuiKey_A); // Use ImGuiInputFlags_RouteFocused policy.
@@ -8515,7 +8515,7 @@ static void DemoWindowInputs()
             if (ImGui::IsItemActive())
                 ImGui::GetForegroundDrawList()->AddLine(io.MouseClickedPos[0], io.MousePos, ImGui::GetColorU32(ImGuiCol_Button), 4.0f); // Draw a line between the button and the mouse cursor
 
-            // Drag operations gets "unlocked" when the mouse has moved past a certain threshold
+            // Drag operations get "unlocked" when the mouse has moved past a certain threshold
             // (the default threshold is stored in io.MouseDragThreshold). You can request a lower or higher
             // threshold using the second parameter of IsMouseDragging() and GetMouseDragDelta().
             ImVec2 value_raw = ImGui::GetMouseDragDelta(0, 0.0f);
@@ -9467,14 +9467,14 @@ struct ExampleAppConsole
             // - That your items are evenly spaced (same height)
             // - That you have cheap random access to your elements (you can access them given their index,
             //   without processing all the ones before)
-            // You cannot this code as-is if a filter is active because it breaks the 'cheap random-access' property.
+            // You cannot use this code as-is if a filter is active because it breaks the 'cheap random-access' property.
             // We would need random-access on the post-filtered list.
             // A typical application wanting coarse clipping and filtering may want to pre-compute an array of indices
             // or offsets of items that passed the filtering test, recomputing this array when user changes the filter,
-            // and appending newly elements as they are inserted. This is left as a task to the user until we can manage
+            // and appending new elements as they are inserted. This is left as a task to the user until we can manage
             // to improve this example code!
             // If your items are of variable height:
-            // - Split them into same height items would be simpler and facilitate random-seeking into your list.
+            // - Splitting them into same-height items would be simpler and facilitate random-seeking into your list.
             // - Consider using manual call to IsRectVisible() and skipping extraneous decoration from your items.
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 1)); // Tighten spacing
             if (copy_to_clipboard)
@@ -9792,7 +9792,7 @@ struct ExampleAppLog
             {
                 // In this example we don't use the clipper when Filter is enabled.
                 // This is because we don't have random access to the result of our filter.
-                // A real application processing logs with ten of thousands of entries may want to store the result of
+                // A real application processing logs with tens of thousands of entries may want to store the result of
                 // search/filter.. especially if the filtering function is not trivial (e.g. reg-exp).
                 for (int line_no = 0; line_no < LineOffsets.Size; line_no++)
                 {
@@ -9804,15 +9804,15 @@ struct ExampleAppLog
             }
             else
             {
-                // The simplest and easy way to display the entire buffer:
+                // The simplest and easiest way to display the entire buffer:
                 //   ImGui::TextUnformatted(buf_begin, buf_end);
-                // And it'll just work. TextUnformatted() has specialization for large blob of text and will fast-forward
+                // And it'll just work. TextUnformatted() has a specialization for large blobs of text and will fast-forward
                 // to skip non-visible lines. Here we instead demonstrate using the clipper to only process lines that are
                 // within the visible area.
                 // If you have tens of thousands of items and their processing cost is non-negligible, coarse clipping them
                 // on your side is recommended. Using ImGuiListClipper requires
                 // - A) random access into your data
-                // - B) items all being the  same height,
+                // - B) items all being the same height,
                 // both of which we can handle since we have an array pointing to the beginning of each line of text.
                 // When using the filter (in the block of code above) we don't have random access into the data to display
                 // anymore, which is why we don't use the clipper. Storing or skimming through the search result would make
@@ -10060,7 +10060,7 @@ struct ExampleAppPropertyEditor
     }
 
     // Basic version, recursive. This is how you would generally draw a tree.
-    // - Simple but going to be noticeably costly if you have a large amount of nodes as DrawTreeNode() is called for all of them.
+    // - Simple but going to be noticeably costly if you have a large number of nodes as DrawTreeNode() is called for all of them.
     // - On my desktop PC (2020), for 10K nodes in an optimized build this takes ~1.2 ms
     // - Unlike arrays or grids which are very easy to clip, trees are currently more difficult to clip.
     void DrawTree(ExampleTreeNode* node)
@@ -10073,12 +10073,12 @@ struct ExampleAppPropertyEditor
             }
     }
 
-    // More advanced version. Use a alternative clipping technique: fast-forwarding through non-visible chunks.
+    // More advanced version. Use an alternative clipping technique: fast-forwarding through non-visible chunks.
     // - On my desktop PC (2020), for 10K nodes in an optimized build this takes ~0.1 ms
     //   (in ExampleTree_CreateDemoTree(), change 'int ROOT_ITEMS_COUNT = 10000' to try with this amount of root nodes).
     // - 1. Use clipper with indeterminate count (items_count = INT_MAX): we need to call SeekCursorForItem() at the end once we know the count.
     // - 2. Use SetNextItemStorageID() to specify ID used for open/close storage, making it easy to call TreeNodeGetOpen() on any arbitrary node.
-    // - 3. Linearize tree during traversal: our tree data structure makes it easy to access sibling and parents.
+    // - 3. Linearize tree during traversal: our tree data structure makes it easy to access siblings and parents.
     // - Unlike clipping for a regular array or grid which may be done using random access limited to visible areas,
     //   this technique requires traversing most accessible nodes. This could be made more optimal with extra work,
     //   but this is a decent simplicity<>speed trade-off.
@@ -10138,7 +10138,7 @@ struct ExampleAppPropertyEditor
         return NULL;
     }
 
-    // To support node with same name we incorporate node->UID into the item ID.
+    // To support nodes with the same name we incorporate node->UID into the item ID.
     // (this would more naturally be done using PushID(node->UID) + TreeNodeEx(node->Name, tree_flags),
     //   but it would require in DrawClippedTreeNodeAndAdvanceToNext() to add PushID() before TreePush(), and PopID() after TreePop(),
     //   so instead we use TreeNodeEx(node->UID, tree_flags, "%s", node->Name) here)
@@ -10538,7 +10538,7 @@ static void ShowExampleAppCustomRendering(bool* p_open)
     }
     IMGUI_DEMO_MARKER("Examples/Custom rendering");
 
-    // Tip: If you do a lot of custom rendering, you probably want to use your own geometrical types and benefit of
+    // Tip: If you do a lot of custom rendering, you probably want to use your own geometrical types and benefit from
     // overloaded operators, etc. Define IM_VEC2_CLASS_EXTRA in imconfig.h to create implicit conversions between your
     // types and ImVec2/ImVec4. Dear ImGui defines overloaded operators but they are internal to imgui.cpp and not
     // exposed outside (to avoid messing with your types) In this example we are not using the maths operators!
@@ -11234,7 +11234,7 @@ struct ExampleAppDocuments
     // disappeared was the selected one, the tab bar will report no selected tab during the frame. This will effectively
     // give the impression of a flicker for one frame.
     // We call SetTabItemClosed() to manually notify the Tab Bar or Docking system of removed tabs to avoid this glitch.
-    // Note that this completely optional, and only affect tab bars with the ImGuiTabBarFlags_Reorderable flag.
+    // Note that this is completely optional, and only affects tab bars with the ImGuiTabBarFlags_Reorderable flag.
     void NotifyOfDocumentsClosedElsewhere()
     {
         for (MyDocument& doc : Documents)
@@ -11762,9 +11762,9 @@ struct ExampleAssetsBrowser
             RequestDelete = false;
 
             // Push LayoutSelectableSpacing (which is LayoutItemSpacing minus hit-spacing, if we decide to have hit gaps between items)
-            // Altering style ItemSpacing may seem unnecessary as we position every items using SetCursorScreenPos()...
+            // Altering style ItemSpacing may seem unnecessary as we position every item using SetCursorScreenPos()...
             // But it is necessary for two reasons:
-            // - Selectables uses it by default to visually fill the space between two items.
+            // - Selectables use it by default to visually fill the space between two items.
             // - The vertical spacing would be measured by Clipper to calculate line height if we didn't provide it explicitly (here we do).
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(LayoutSelectableSpacing, LayoutSelectableSpacing));
 

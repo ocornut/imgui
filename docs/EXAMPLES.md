@@ -2,12 +2,12 @@ _(You may browse this at https://github.com/ocornut/imgui/blob/master/docs/EXAMP
 
 ## Dear ImGui: Examples
 
-**The [examples/](https://github.com/ocornut/imgui/blob/master/examples) folder example applications (standalone, ready-to-build) for variety of
+**The [examples/](https://github.com/ocornut/imgui/blob/master/examples) folder contains example applications (standalone, ready-to-build) for a variety of
 platforms and graphics APIs.** They all use standard backends from the [backends/](https://github.com/ocornut/imgui/blob/master/backends) folder (see [docs/BACKENDS.md](https://github.com/ocornut/imgui/blob/master/docs/BACKENDS.md)).
 
 The purpose of Examples is to showcase integration with backends, let you try Dear ImGui, and guide you toward
 integrating Dear ImGui in your own application/game/engine.
-**Once Dear ImGui is setup and running, run and refer to `ImGui::ShowDemoWindow()` in imgui_demo.cpp for usage of the end-user API.**
+**Once Dear ImGui is set up and running, run and refer to `ImGui::ShowDemoWindow()` in imgui_demo.cpp for usage of the end-user API.**
 
 You can find Windows binaries for some of those example applications at:
   https://www.dearimgui.com/binaries
@@ -15,7 +15,7 @@ You can find Windows binaries for some of those example applications at:
 
 ### Getting Started
 
-Integration in a typical existing application, should take <20 lines when using standard backends.
+Integration into a typical existing application should take <20 lines when using standard backends.
 
 ```cpp
 At initialization:
@@ -36,19 +36,19 @@ At shutdown:
 ```
 
 Main resource:
-- Read **[Getting Started](https://github.com/ocornut/imgui/wiki/Getting-Started) wiki guide** for detailed examples of how to integrate Dear ImGui in an existing application.
+- Read the **[Getting Started](https://github.com/ocornut/imgui/wiki/Getting-Started) wiki guide** for detailed examples of how to integrate Dear ImGui in an existing application.
 
 Additional resources:
-- Read FAQ at https://www.dearimgui.com/faq
-- Read 'PROGRAMMER GUIDE' section in imgui.cpp.
-- Read the comments and instruction at the top of each file.
+- Read the FAQ at https://www.dearimgui.com/faq
+- Read the 'PROGRAMMER GUIDE' section in imgui.cpp.
+- Read the comments and instructions at the top of each file.
 
 If you are using any of the backends provided here, you can add the backends/imgui_impl_xxxx(.cpp,.h)
-files to your project and use as-in. Each imgui_impl_xxxx.cpp file comes with its own individual
+files to your project and use them as-is. Each imgui_impl_xxxx.cpp file comes with its own individual
 Changelog, so if you want to update them later it will be easier to catch up with what changed.
 
 
-### Examples Applications
+### Example Applications
 
 [example_allegro5/](https://github.com/ocornut/imgui/blob/master/examples/example_allegro5/) <BR>
 Allegro 5 example. <BR>
@@ -78,7 +78,7 @@ OSX + OpenGL3 example. <BR>
 [example_glfw_wgpu/](https://github.com/ocornut/imgui/blob/master/examples/example_glfw_wgpu/) <BR>
 GLFW + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). <BR>
 = main.cpp + imgui_impl_glfw.cpp + imgui_impl_wgpu.cpp
-Note that the 'example_glfw_opengl3' and 'example_sdl2_opengl3' examples also supports Emscripten!
+Note that the 'example_glfw_opengl3' and 'example_sdl2_opengl3' examples also support Emscripten!
 
 [example_glfw_metal/](https://github.com/ocornut/imgui/blob/master/examples/example_glfw_metal/) <BR>
 GLFW (Mac) + Metal example. <BR>
@@ -89,7 +89,7 @@ GLFW + OpenGL2 example (legacy, fixed pipeline). <BR>
 = main.cpp + imgui_impl_glfw.cpp + imgui_impl_opengl2.cpp <BR>
 **DO NOT USE THIS IF YOUR CODE/ENGINE IS USING MODERN GL or WEBGL (SHADERS, VBO, VAO, etc.)** <BR>
 This code is mostly provided as a reference to learn about Dear ImGui integration, because it is shorter.
-If your code is using GL3+ context or any semi modern GL calls, using this renderer is likely to
+If your code is using a GL3+ context or any semi-modern GL calls, using this renderer is likely to
 make things more complicated, will require your code to reset many GL attributes to their initial
 state, and might confuse your GPU driver. One star, not recommended.
 
@@ -97,25 +97,25 @@ state, and might confuse your GPU driver. One star, not recommended.
 GLFW (Win32, Mac, Linux) + OpenGL3+/ES2/ES3 example (modern, programmable pipeline). <BR>
 = main.cpp + imgui_impl_glfw.cpp + imgui_impl_opengl3.cpp <BR>
 This uses more modern GL calls and custom shaders.<BR>
-This support building with Emscripten and targeting WebGL.<BR>
+This supports building with Emscripten and targeting WebGL.<BR>
 Prefer using that if you are using modern GL or WebGL in your application.
 
 [example_glfw_vulkan/](https://github.com/ocornut/imgui/blob/master/examples/example_glfw_vulkan/) <BR>
 GLFW (Win32, Mac, Linux) + Vulkan example. <BR>
 = main.cpp + imgui_impl_glfw.cpp + imgui_impl_vulkan.cpp <BR>
 This is quite long and tedious, because: Vulkan.
-For this example, the main.cpp file exceptionally use helpers function from imgui_impl_vulkan.h/cpp.
+For this example, the main.cpp file exceptionally uses helper functions from imgui_impl_vulkan.h/cpp.
 
 [example_glut_opengl2/](https://github.com/ocornut/imgui/blob/master/examples/example_glut_opengl2/) <BR>
 GLUT (e.g., FreeGLUT on Linux/Windows, GLUT framework on OSX) + OpenGL2 example. <BR>
 = main.cpp + imgui_impl_glut.cpp + imgui_impl_opengl2.cpp <BR>
-Note that GLUT/FreeGLUT is largely obsolete software, prefer using GLFW or SDL.
+Note that GLUT/FreeGLUT is largely obsolete software. Prefer using SDL or GLFW.
 
 [example_null/](https://github.com/ocornut/imgui/blob/master/examples/example_null/) <BR>
 Null example, compile and link imgui, create context, run headless with no inputs and no graphics output. <BR>
 = main.cpp + imgui_impl_null.cpp<BR>
 This is used to quickly test compilation of core imgui files in as many setups as possible.
-Because this application doesn't create a window nor a graphic context, there's no graphics output.
+Because this application doesn't create a window or a graphics context, there's no graphics output.
 Please note that imgui_impl_null itself is a rather empty backend. We provide it for consistency but
 it is similarly easy to create a skeleton application without the null backend.
 
@@ -132,7 +132,7 @@ Uses the QNX recursive make build system and the Vulkan backend's example helper
 [example_sdl2_directx11/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_directx11/) <BR>
 SDL2 + DirectX11 example, Windows only. <BR>
 = main.cpp + imgui_impl_sdl2.cpp + imgui_impl_dx11.cpp <BR>
-This to demonstrate usage of DirectX with SDL2.
+This demonstrates usage of DirectX11 with SDL2.
 
 [example_sdl2_metal/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_metal/) <BR>
 SDL2 + Metal example, Mac only. <BR>
@@ -143,7 +143,7 @@ SDL2 (Win32, Mac, Linux etc.) + OpenGL example (legacy, fixed pipeline). <BR>
 = main.cpp + imgui_impl_sdl2.cpp + imgui_impl_opengl2.cpp <BR>
 **DO NOT USE OPENGL2 CODE IF YOUR CODE/ENGINE IS USING GL OR WEBGL (SHADERS, VBO, VAO, etc.)** <BR>
 This code is mostly provided as a reference to learn about Dear ImGui integration, because it is shorter.
-If your code is using GL3+ context or any semi modern GL calls, using this renderer is likely to
+If your code is using a GL3+ context or any semi-modern GL calls, using this renderer is likely to
 make things more complicated, will require your code to reset many GL attributes to their initial
 state, and might confuse your GPU driver. One star, not recommended.
 
@@ -151,7 +151,7 @@ state, and might confuse your GPU driver. One star, not recommended.
 SDL2 (Win32, Mac, Linux, etc.) + OpenGL3+/ES2/ES3 example. <BR>
 = main.cpp + imgui_impl_sdl2.cpp + imgui_impl_opengl3.cpp <BR>
 This uses more modern GL calls and custom shaders. <BR>
-This support building with Emscripten and targeting WebGL.<BR>
+This supports building with Emscripten and targeting WebGL.<BR>
 Prefer using that if you are using modern GL or WebGL in your application.
 
 [example_sdl2_sdlrenderer2/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_sdlrenderer2/) <BR>
@@ -163,7 +163,7 @@ This requires SDL 2.0.18+ (released November 2021) <BR>
 SDL2 (Win32, Mac, Linux, etc.) + Vulkan example. <BR>
 = main.cpp + imgui_impl_sdl2.cpp + imgui_impl_vulkan.cpp <BR>
 This is quite long and tedious, because: Vulkan. <BR>
-For this example, the main.cpp file exceptionally use helpers function from imgui_impl_vulkan.h/cpp.
+For this example, the main.cpp file exceptionally uses helper functions from imgui_impl_vulkan.h/cpp.
 
 [example_sdl2_wgpu/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_wgpu/) <BR>
 SDL2 + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). <BR>
@@ -171,7 +171,7 @@ SDL2 + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). 
 (note that the 'example_sdl2_opengl3' example also supports Emscripten!)
 
 [example_sdl3_directx11/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_directx11/) <BR>
-SDL3 + DirectX11 examples, Windows only. <BR>
+SDL3 + DirectX11 example, Windows only. <BR>
 = main.cpp + imgui_impl_sdl3.cpp + imgui_impl_dx11.cpp <BR>
 
 [example_sdl3_metal/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_metal/) <BR>
@@ -186,11 +186,11 @@ SDL3 + Metal4 example, Mac only. <BR>
 SDL3 (Win32, Mac, Linux, etc.) + OpenGL3+/ES2/ES3 example. <BR>
 = main.cpp + imgui_impl_sdl3.cpp + imgui_impl_opengl3.cpp <BR>
 This uses more modern GL calls and custom shaders. <BR>
-This support building with Emscripten and targeting WebGL.<BR>
+This supports building with Emscripten and targeting WebGL.<BR>
 
 [example_sdl3_sdlgpu3/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_sdlgpu3/) <BR>
 SDL3 (Win32, Mac, Linux, etc.) + SDL_GPU for SDL3 example.<BR>
-= main.cpp + imgui_impl_sdl3.cpp + imgui_impl_sdlrenderer3.cpp <BR>
+= main.cpp + imgui_impl_sdl3.cpp + imgui_impl_sdlgpu3.cpp <BR>
 
 [example_sdl3_sdlrenderer3/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_sdlrenderer3/) <BR>
 SDL3 (Win32, Mac, Linux, etc.) + SDL_Renderer for SDL3 example.<BR>
@@ -200,7 +200,7 @@ SDL3 (Win32, Mac, Linux, etc.) + SDL_Renderer for SDL3 example.<BR>
 SDL3 (Win32, Mac, Linux, etc.) + Vulkan example. <BR>
 = main.cpp + imgui_impl_sdl3.cpp + imgui_impl_vulkan.cpp <BR>
 This is quite long and tedious, because: Vulkan. <BR>
-For this example, the main.cpp file exceptionally use helpers function from imgui_impl_vulkan.h/cpp.
+For this example, the main.cpp file exceptionally uses helper functions from imgui_impl_vulkan.h/cpp.
 
 [example_sdl3_wgpu/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_wgpu/) <BR>
 SDL3 + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). <BR>
@@ -239,7 +239,7 @@ Raw Windows + Vulkan example <BR>
 
 Unfortunately, nowadays it is still tedious to create and maintain portable build files using external
 libraries (the kind we're using here to create a window and render 3D triangles) without relying on
-third party software and build systems. For most examples here we choose to provide:
+third-party software and build systems. For most examples here we choose to provide:
  - Makefiles for Linux/OSX
  - Batch files for Visual Studio 2008+
  - A .sln project file for Visual Studio 2012+
@@ -248,7 +248,7 @@ Please let us know if they don't work with your setup!
 You can probably just import the imgui_impl_xxx.cpp/.h files into your own codebase or compile those
 directly with a command-line compiler.
 
-If you are interested in using Cmake to build and links examples, see:
+If you are interested in using CMake to build and link examples, see:
   https://github.com/ocornut/imgui/pull/1713 and https://github.com/ocornut/imgui/pull/3027
 
 **About mouse cursor latency**
@@ -258,14 +258,14 @@ e.g. the last value passed to 'io.AddMousePosEvent()' before NewFrame() will res
 to the right spot at the time of EndFrame()/Render(). At 60 FPS your experience should be pleasant.
 
 However, consider that OS mouse cursors are typically rendered through a very specific hardware-accelerated
-path, which makes them feel smoother than the majority of content rendered via regular graphics API (including,
-but not limited to Dear ImGui windows). Because UI rendering and interaction happens on the same plane
+path, which makes them feel smoother than the majority of content rendered via regular graphics APIs (including,
+but not limited to Dear ImGui windows). Because UI rendering and interaction happen on the same plane
 as the mouse, that disconnect may be jarring to particularly sensitive users.
 You may experiment with enabling the io.MouseDrawCursor flag to request Dear ImGui to draw a mouse cursor
 using the regular graphics API, to help you visualize the difference between a "hardware" cursor and a
 regularly rendered software cursor.
 However, rendering a mouse cursor at 60 FPS will feel sluggish, so you likely won't want to enable that at
-all times. It might be beneficial for the user experience to switch to a software rendered cursor _only_
+all times. It might be beneficial for the user experience to switch to a software-rendered cursor _only_
 when an interactive drag is in progress.
 
 Note that some setup configurations or GPU drivers may introduce additional display lag depending on their settings.

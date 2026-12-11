@@ -1,5 +1,5 @@
 // Dear ImGui: standalone example application for using SDL2 + WebGPU
-// - Emscripten is supported for publishing on web. See https://emscripten.org.
+// - Emscripten is supported for publishing on the web. See https://emscripten.org.
 // - Dawn is used as a WebGPU implementation on desktop.
 
 // Learn about Dear ImGui:
@@ -131,10 +131,10 @@ int main(int, char**)
 #endif
     {
         // Poll and handle events (inputs, window resize, etc.)
-        // You can read the io.WantCaptureMouse, io.WantCaptureKeyboard flags to tell if dear imgui wants to use your inputs.
+        // You can read the io.WantCaptureMouse, io.WantCaptureKeyboard flags to tell if Dear ImGui wants to use your inputs.
         // - When io.WantCaptureMouse is true, do not dispatch mouse input data to your main application, or clear/overwrite your copy of the mouse data.
         // - When io.WantCaptureKeyboard is true, do not dispatch keyboard input data to your main application, or clear/overwrite your copy of the keyboard data.
-        // Generally you may always pass all inputs to dear imgui, and hide them from your application based on those two flags.
+        // Generally you may always pass all inputs to Dear ImGui, and hide them from your application based on those two flags.
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -184,7 +184,7 @@ int main(int, char**)
 
             ImGui::Begin("Hello, world!");                                // Create a window called "Hello, world!" and append into it.
 
-            ImGui::Text("This is some useful text.");                     // Display some text (you can use a format strings too)
+            ImGui::Text("This is some useful text.");                     // Display some text (you can use format strings too)
             ImGui::Checkbox("Demo Window", &show_demo_window);            // Edit bools storing our window open/close state
             ImGui::Checkbox("Another Window", &show_another_window);
 
@@ -303,9 +303,15 @@ static WGPUAdapter RequestAdapter(wgpu::Instance& instance)
         acquired_adapter = std::move(adapter);
     };
 
-    // Synchronously (wait until) acquire Adapter
-    wgpu::Future waitAdapterFunc { instance.RequestAdapter(&adapter_options, wgpu::CallbackMode::WaitAnyOnly, onRequestAdapter) };
-    wgpu::WaitStatus waitStatusAdapter = instance.WaitAny(waitAdapterFunc, UINT64_MAX);
+    // Synchronously (wait until) acquire Adapter. Try Core first, fall back to Compatibility.
+    const wgpu::FeatureLevel feature_levels[] = { wgpu::FeatureLevel::Core, wgpu::FeatureLevel::Compatibility };
+    wgpu::WaitStatus waitStatusAdapter = wgpu::WaitStatus::Success;
+    for (int n = 0; n < IM_COUNTOF(feature_levels) && !acquired_adapter; n++)
+    {
+        adapter_options.featureLevel = feature_levels[n];
+        wgpu::Future waitAdapterFunc { instance.RequestAdapter(&adapter_options, wgpu::CallbackMode::WaitAnyOnly, onRequestAdapter) };
+        waitStatusAdapter = instance.WaitAny(waitAdapterFunc, UINT64_MAX);
+    }
     IM_ASSERT(acquired_adapter != nullptr && waitStatusAdapter == wgpu::WaitStatus::Success && "Error on Adapter request");
     return acquired_adapter.MoveToCHandle();
 }
@@ -488,7 +494,7 @@ static bool InitWGPU(SDL_Window* window)
 // SDL2 helper to create a WebGPU surface (exclusively!) for Native/Desktop applications: available only together with WebGPU/WGPU backend
 // As of today (2025/10/31) there is no "official" support in SDL2 to create a surface for WebGPU backend.
 // This stub uses "low level" SDL2 calls to acquire information from a specific Window Manager.
-// Currently supported platforms: Windows / Linux (X11 and Wayland) / MacOS. Not necessary nor available with EMSCRIPTEN.
+// Currently supported platforms: Windows / Linux (X11 and Wayland) / MacOS. Neither necessary nor available with EMSCRIPTEN.
 #ifndef __EMSCRIPTEN__
 
 #include <SDL_syswm.h>

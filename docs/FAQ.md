@@ -1,6 +1,6 @@
 # FAQ (Frequently Asked Questions)
 
-You may link to this document using short form:
+You may link to this document using the short form:
   https://www.dearimgui.com/faq
 or its real address:
   https://github.com/ocornut/imgui/blob/master/docs/FAQ.md
@@ -25,7 +25,7 @@ or view this file with any Markdown viewer.
 - [How can I create my own backend?](#q-how-can-i-create-my-own-backend)
 - [I integrated Dear ImGui in my engine and little squares are showing instead of text...](#q-i-integrated-dear-imgui-in-my-engine-and-little-squares-are-showing-instead-of-text)
 - [I integrated Dear ImGui in my engine and some elements are clipping or disappearing when I move windows around...](#q-i-integrated-dear-imgui-in-my-engine-and-some-elements-are-clipping-or-disappearing-when-i-move-windows-around)
-- [I integrated Dear ImGui in my engine and some elements are displaying outside their expected windows boundaries...](#q-i-integrated-dear-imgui-in-my-engine-and-some-elements-are-displaying-outside-their-expected-windows-boundaries)
+- [I integrated Dear ImGui in my engine and some elements are displaying outside their expected window boundaries...](#q-i-integrated-dear-imgui-in-my-engine-and-some-elements-are-displaying-outside-their-expected-window-boundaries)
 
 ### Usage
 
@@ -54,7 +54,7 @@ or view this file with any Markdown viewer.
 - [Who uses Dear ImGui?](#q-who-uses-dear-imgui)
 - [Can you create elaborate/serious tools with Dear ImGui?](#q-can-you-create-elaborateserious-tools-with-dear-imgui)
 - [Can you reskin the look of Dear ImGui?](#q-can-you-reskin-the-look-of-dear-imgui)
-- [Why using C++ (as opposed to C)?](#q-why-using-c-as-opposed-to-c)
+- [Why use C++ (as opposed to C)?](#q-why-use-c-as-opposed-to-c)
 
 ### Community
 
@@ -76,8 +76,8 @@ or view this file with any Markdown viewer.
 - See documentation and comments at the top of [imgui.cpp](https://github.com/ocornut/imgui/blob/master/imgui.cpp) + general API comments in [imgui.h](https://github.com/ocornut/imgui/blob/master/imgui.h).
 - The [Glossary](https://github.com/ocornut/imgui/wiki/Glossary) page may be useful.
 - The [Issues](https://github.com/ocornut/imgui/issues) and [Discussions](https://github.com/ocornut/imgui/discussions) sections can be searched for past questions and issues.
-- Your programming IDE is your friend, find the type or function declaration to find comments associated with it.
-- The `ImGui::ShowMetricsWindow()` function exposes lots of internal information and tools. Although it is primarily designed as a debugging tool, having access to that information tends to help understands concepts.
+- Your programming IDE is your friend. Find the type or function declaration to find comments associated with it.
+- The `ImGui::ShowMetricsWindow()` function exposes lots of internal information and tools. Although it is primarily designed as a debugging tool, having access to that information tends to help you understand concepts.
 
 ##### [Return to Index](#index)
 
@@ -87,7 +87,7 @@ or view this file with any Markdown viewer.
 
 **This library is called Dear ImGui**. Please refer to it as Dear ImGui (not ImGui, not IMGUI).
 
-(The library misleadingly started its life in 2014 as "ImGui" due to the fact that I didn't give it a proper name when I released 1.0, and had no particular expectation that it would take off. However, the term IMGUI (immediate-mode graphical user interface) was coined before and is being used in variety of other situations e.g. Unity uses it own implementation of the IMGUI paradigm. To reduce the ambiguity without affecting existing code bases, I have decided in December 2015 a fully qualified name "Dear ImGui" for this library.
+(The library misleadingly started its life in 2014 as "ImGui" due to the fact that I didn't give it a proper name when I released 1.0, and had no particular expectation that it would take off. However, the term IMGUI (immediate-mode graphical user interface) was coined before and is being used in a variety of other situations, e.g. Unity uses its own implementation of the IMGUI paradigm. To reduce the ambiguity without affecting existing code bases, I decided in December 2015 on the fully qualified name "Dear ImGui" for this library.)
 
 ##### [Return to Index](#index)
 
@@ -100,15 +100,15 @@ Here's a very simplified comparison between the approach taken by Dear ImGui vs 
 | Dear ImGui | Qt/GTK/WPF... |
 |--------------------------|--------------------------|
 | UI fully issued on every update. | UI issued once then later modified. |
-| UI layout is fully dynamic and can change at any time.<BR>UI is generally emitted programmatically, which empowers reflecting a dynamic set of data. | UI layout is mostly static.<BR>UI may be emitted programmatically or from data created by offline tools. UI need extra code to evolve, which is often tedious and error-prone if it needs to be reflecting dynamic data and systems. |
-| UI system is optimized for the worst case and designed to be optimal even under frequent changes. | UI system is optimized for the case where nothing changes. Performances tends to degrade when anything changes. |
+| UI layout is fully dynamic and can change at any time.<BR>UI is generally emitted programmatically, which empowers reflecting a dynamic set of data. | UI layout is mostly static.<BR>UI may be emitted programmatically or from data created by offline tools. UI needs extra code to evolve, which is often tedious and error-prone if it needs to be reflecting dynamic data and systems. |
+| UI system is optimized for the worst case and designed to be optimal even under frequent changes. | UI system is optimized for the case where nothing changes. Performance tends to degrade when anything changes. |
 | Application can submit UI based on arbitrary logic without bookkeeping all aspects of that logic. | Application needs more bookkeeping of UI elements. |
-| UI library stores minimal amounts of data. At one point in time, it typically doesn't know or remember which other widgets are displayed and which widgets are coming next. As a result, certain layout features (alignment, resizing) are not as easy to implement or require ad-hoc code. | UI library stores entire widgets tree and state. UI library can use this retained data to easily layout things. |
+| UI library stores minimal amounts of data. At one point in time, it typically doesn't know or remember which other widgets are displayed and which widgets are coming next. As a result, certain layout features (alignment, resizing) are not as easy to implement or require ad-hoc code. | UI library stores the entire widget tree and its state. UI library can use this retained data to easily lay out things. |
 | UI code may be added anywhere.<BR>You can even create UI to edit a local variable! | UI code needs to be added in dedicated spots. |
-| UI layout/logic/action/data bindings are all nearby in the code. | UI layout/logic/action/data bindings in distinct functions, files or formats. |
+| UI layout/logic/action/data bindings are all nearby in the code. | UI layout/logic/action/data bindings are in distinct functions, files or formats. |
 | Data is naturally always synchronized. | Use callback/signal/slot for synchronizing data (error-prone). |
 | API is simple and easy to learn. In particular, doing basic things is very easy.<BR>Attractive to more programmers. | API is more complex and specialized.<BR>Tends to require specialized programmers. |
-| API is low-level. Few abstractions, uses raw language types and your existing data. | API are higher-level. More abstractions, advanced language features. |
+| API is low-level. Few abstractions, uses raw language types and your existing data. | APIs are higher-level. More abstractions, advanced language features. |
 | Less fancy look and feel. But keeps improving :) | Standard look and feel. |
 | Compile yourself. Easy to debug, hack, modify, study. | Mostly use precompiled libraries. Compiling, modifying or studying is daunting if not impossible. |
 | Run on every platform (incl. web, consoles, mobiles, legacy systems). | Run on major desktop platforms. |
@@ -120,7 +120,7 @@ if (ImGui::Button("Save"))
 
 ImGui::SliderFloat("Slider", &m_MyValue, 0.0f, 1.0f);
 ```
-Idiomatic code with traditional toolkit:
+Idiomatic code with a traditional toolkit:
 ```cpp
 UiButton* button = new UiButton("Save");
 button->OnClick = &MySaveFunction;
@@ -131,9 +131,9 @@ slider->SetRange(0.0f, 1.0f);
 slider->BindData<float>(&m_MyValue);
 parent->Add(slider);
 ```
-This is only meant to give you a intuitive feeling of the main differences, but pros & cons go deeper than that.
+This is only meant to give you an intuitive feeling of the main differences, but pros & cons go deeper than that.
 
-Some of those properties are typically associated to the umbrella term "IMGUI", but the term has no simple and well-agreed definition. There are many erroneous statements and misunderstandings with what IMGUI means. It is partly caused by the fact that most popular IMGUI implementations (including Dear ImGui) have originated from game industry needs and have targeted specific use cases, causing people to conflate IMGUI properties with what a specific library does. However, it is perfectly possible to implement an IMGUI library that would have very different properties than e.g. Dear ImGui. My take on defining what an IMGUI is:
+Some of those properties are typically associated with the umbrella term "IMGUI", but the term has no simple and well-agreed definition. There are many erroneous statements and misunderstandings with what IMGUI means. It is partly caused by the fact that most popular IMGUI implementations (including Dear ImGui) have originated from game industry needs and have targeted specific use cases, causing people to conflate IMGUI properties with what a specific library does. However, it is perfectly possible to implement an IMGUI library that would have very different properties than e.g. Dear ImGui. My take on defining what an IMGUI is:
 
 **IMGUI refers to the API: literally the interface between the application and the UI system.**
 - An IMGUI API favors the application code owning its data and being the single source of truth for it.
@@ -168,7 +168,7 @@ Many projects are using this branch and it is kept in sync with master regularly
 Read [Getting Started](https://github.com/ocornut/imgui/wiki/Getting-Started). <BR>
 Read [docs/EXAMPLES.md](https://github.com/ocornut/imgui/blob/master/docs/EXAMPLES.md). <BR>
 Read [docs/BACKENDS.md](https://github.com/ocornut/imgui/blob/master/docs/BACKENDS.md). <BR>
-Read `PROGRAMMER GUIDE` section of [imgui.cpp](https://github.com/ocornut/imgui/blob/master/imgui.cpp). <BR>
+Read the `PROGRAMMER GUIDE` section of [imgui.cpp](https://github.com/ocornut/imgui/blob/master/imgui.cpp). <BR>
 The [Wiki](https://github.com/ocornut/imgui/wiki) is a hub to many resources and links.
 
 For first-time users having issues compiling/linking/running or issues loading fonts, please use [GitHub Discussions](https://github.com/ocornut/imgui/discussions).
@@ -182,9 +182,9 @@ For first-time users having issues compiling/linking/running or issues loading f
 You can read the `io.WantCaptureMouse`, `io.WantCaptureKeyboard` and `io.WantTextInput` flags from the ImGuiIO structure.
 - When `io.WantCaptureMouse` is set, you need to discard/hide the mouse inputs from your underlying application.
 - When `io.WantCaptureKeyboard` is set, you need to discard/hide the keyboard inputs from your underlying application.
-- When `io.WantTextInput` is set, you can notify your OS/engine to popup an on-screen keyboard, if available (e.g. on a mobile phone, or console OS).
+- When `io.WantTextInput` is set, you can notify your OS/engine to pop up an on-screen keyboard, if available (e.g. on a mobile phone, or console OS).
 
-Important: you should always pass your mouse/keyboard inputs to Dear ImGui, regardless of the value `io.WantCaptureMouse`/`io.WantCaptureKeyboard`. This is because e.g. we need to detect that you clicked in the void to unfocus its own windows, and other reasons.
+Important: you should always pass your mouse/keyboard inputs to Dear ImGui, regardless of the values of `io.WantCaptureMouse`/`io.WantCaptureKeyboard`. This is because, among other reasons, Dear ImGui needs to detect that you clicked in the void to unfocus its own windows.
 
 ```cpp
 void MyLowLevelMouseButtonHandler(int button, bool down)
@@ -199,9 +199,9 @@ void MyLowLevelMouseButtonHandler(int button, bool down)
 }
 ```
 
-**Note:** The `io.WantCaptureMouse` is more correct that any manual attempt to "check if the mouse is hovering a window" (don't do that!). It handles mouse dragging correctly (both dragging that started over your application or over a Dear ImGui window) and handle e.g. popup and modal windows blocking inputs.
+**Note:** The `io.WantCaptureMouse` is more correct than any manual attempt to "check if the mouse is hovering a window" (don't do that!). It handles mouse dragging correctly (both dragging that started over your application or over a Dear ImGui window) and handles e.g. popup and modal windows blocking inputs.
 
-**Note:** Text input widget releases focus on the "KeyDown" event of the Return key, so the subsequent "KeyUp" event that your application receive will typically have `io.WantCaptureKeyboard == false`. Depending on your application logic it may or not be inconvenient to receive that KeyUp event. You might want to track which key-downs were targeted for Dear ImGui, e.g. with an array of bool, and filter out the corresponding key-ups.)
+**Note:** A text input widget releases focus on the "KeyDown" event of the Return key, so the subsequent "KeyUp" event that your application receives will typically have `io.WantCaptureKeyboard == false`. Depending on your application logic it may or may not be inconvenient to receive that KeyUp event. You might want to track which key-downs were targeted for Dear ImGui, e.g. with an array of bool, and filter out the corresponding key-ups.
 
 ##### [Return to Index](#index)
 
@@ -224,10 +224,10 @@ This is the preferred solution for developer productivity.
 In particular, the [micro-synergy-client repository](https://github.com/symless/micro-synergy-client) has simple
 and portable source code (uSynergy.c/.h) for a small embeddable client that you can use on any platform to connect
 to your host computer, based on the Synergy 1.x protocol. Make sure you download the Synergy 1 server on your computer.
-Console SDK also sometimes provide equivalent tooling or wrapper for Synergy-like protocols.
+Console SDKs also sometimes provide equivalent tooling or wrappers for Synergy-like protocols.
 - Game console users: consider emulating a mouse cursor with DualShock4 touch pad or a spare analog stick as a mouse-emulation fallback.
-- You may also use a third party solution such as [netImgui](https://github.com/sammyfreg/netImgui), [Remote ImGui](https://github.com/JordiRos/remoteimgui) or [imgui-ws](https://github.com/ggerganov/imgui-ws) which sends the vertices to render over the local network, allowing you to use Dear ImGui even on a screen-less machine. See [Wiki](https://github.com/ocornut/imgui/wiki) index for most details.
-- For touch inputs, you can increase the hit box of widgets (via the `style.TouchPadding` setting) to accommodate for the lack of precision of touch inputs, but it is recommended you use a mouse or gamepad to allow optimizing for screen real-estate and precision.
+- You may also use a third-party solution such as [netImgui](https://github.com/sammyfreg/netImgui), [Remote ImGui](https://github.com/JordiRos/remoteimgui) or [imgui-ws](https://github.com/ggerganov/imgui-ws) which sends the vertices to render over the local network, allowing you to use Dear ImGui even on a screen-less machine. See [Wiki](https://github.com/ocornut/imgui/wiki) index for more details.
+- For touch inputs, you can increase the hit box of widgets (via the `style.TouchPadding` setting) to accommodate the lack of precision of touch inputs, but it is recommended you use a mouse or gamepad to allow optimizing for screen real-estate and precision.
 
 ##### [Return to Index](#index)
 
@@ -243,18 +243,18 @@ Console SDK also sometimes provide equivalent tooling or wrapper for Synergy-lik
 
 ### Q: I integrated Dear ImGui in my engine and little squares are showing instead of text...
 Your renderer backend is not using the font texture correctly or it hasn't been uploaded to the GPU.
-- If this happens using standard backends (before 1.92): A) have you modified the font atlas after `ImGui_ImplXXX_NewFrame()`? B) maybe the texture failed to upload, which **can if your texture atlas is too big**. Also see [docs/FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md).
+- If this happens using standard backends (before 1.92): A) have you modified the font atlas after `ImGui_ImplXXX_NewFrame()`? B) maybe the texture failed to upload, which **can happen if your texture atlas is too big**. Also see [docs/FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md).
 - If this happens using standard backends (after 1.92): please report.
-- If this happens with a custom backend: make sure you have uploaded the font texture to the GPU, that all shaders are rendering states are setup properly (e.g. texture is bound). Compare your code to existing backends and use a graphics debugger such as [RenderDoc](https://renderdoc.org) to debug your rendering states.
+- If this happens with a custom backend: make sure you have uploaded the font texture to the GPU, that all shaders and rendering states are set up properly (e.g. texture is bound). Compare your code to existing backends and use a graphics debugger such as [RenderDoc](https://renderdoc.org) to debug your rendering states.
 
 ##### [Return to Index](#index)
 
 ---
 
 ### Q: I integrated Dear ImGui in my engine and some elements are clipping or disappearing when I move windows around...
-### Q: I integrated Dear ImGui in my engine and some elements are displaying outside their expected windows boundaries...
+### Q: I integrated Dear ImGui in my engine and some elements are displaying outside their expected window boundaries...
 You are probably mishandling the clipping rectangles in your render function.
-Each draw command needs the triangle rendered using the clipping rectangle provided in the ImDrawCmd structure (`ImDrawCmd->CllipRect`).
+Each draw command needs the triangles rendered using the clipping rectangle provided in the ImDrawCmd structure (`ImDrawCmd->ClipRect`).
 Rectangles provided by Dear ImGui are defined as
 `(x1=left,y1=top,x2=right,y2=bottom)`
 and **NOT** as
@@ -284,10 +284,10 @@ ctx->RSSetScissorRects(1, &r);
 
 **USING THE SAME LABEL+ID IS THE MOST COMMON USER MISTAKE!**
 <br>**USING AN EMPTY LABEL IS THE SAME AS USING THE SAME LABEL AS YOUR PARENT WIDGET!**
-<br>Read the questions in this section for a more general understand of how labels and ID works in Dear ImGui.
+<br>Read the questions in this section for a more general understanding of how labels and IDs work in Dear ImGui.
 
-TL;DR;
-- Widgets labels are also used to compute Widgets unique identifiers.
+TL;DR:
+- Widget labels are also used to compute widgets' unique identifiers.
 - Unique identifiers are hashes of the label + of the parent scope (e.g. parent window or parent tree node labels).
 - You can use `PushID()` to append to the identifier without making it visible.
 - You can use `"##something"` in a label to append to the identifier without making it visible.
@@ -325,7 +325,7 @@ ImGui::End();
 
 ### Q: How can I have multiple widgets with the same label?
 
-A. When widgets are in a same scope and finite, you can use a `"##something"` suffix which will be part of the identifier but not visible as a label.
+A. When widgets are in the same scope and in known quantities, you can use a `"##something"` suffix which will be part of the identifier but not visible as a label.
 
 ```cpp
 Button("Play");        // Label = "Play",   ID = hash of ("MyWindow", "Play")
@@ -368,24 +368,24 @@ Checkbox("##On", &b);  // Label = "",       ID = hash of (..., "##On")   // No v
 ### Q: How can I make a label dynamic?
 
 Dear ImGui is very dynamic so you can submit different widgets every frame.
-However, in order to preserve widget state (eg. which tree node is open; which button is focused) the library internaly refers to their unique ID.
+However, in order to preserve widget state (e.g. which tree node is open; which button is focused), the library internally refers to each widget's unique ID.
 
 Occasionally you might want to change a label while preserving a constant ID. This allows you to change/animate labels while persisting associated state.
 For example, you may want to include varying information in a window title bar or button label.
 
-Using "###" exclude the preceeding part from ID computation:
+Using "###" excludes the preceding part from ID computation:
 ```cpp
-Button("Hello###ID");   // Label = "Enable",   ID = hash of (..., "ID")
-Button("World###ID");   // Label = "Disable",  ID = hash of (..., "ID")  // Same ID, different label
+Button("Hello###ID");   // Label = "Hello",  ID = hash of (..., "ID")
+Button("World###ID");   // Label = "World",  ID = hash of (..., "ID")  // Same ID, different label
 ```
-Using a same ID ensure that associated related e.g. weither the widget is focused, won't be lost when the label changes.
+Using the same ID ensures that associated state, e.g. whether the widget is focused, won't be lost when the label changes.
 
 <table>
 <tr>
 <td><img src="https://github.com/user-attachments/assets/2bf18756-e122-498d-bbd4-5c44bb1018d5"></td>
 <td>
 <pre lang="cpp">
-// Window label has animating FPS counter
+// Window label has an animated FPS counter
 // Window ID stays the same = hash of "MyGame"
 char buf[128];
 sprintf(buf, "My game (%.1f FPS)###MyGame", io.Framerate);
@@ -412,21 +412,21 @@ Dear ImGui internally needs to uniquely identify UI elements.
 Elements that are typically not clickable (such as calls to Text() functions) don't need an ID.
 Interactive widgets (such as calls to Button() functions) need a unique ID.
 
-**Unique IDs are used internally to track active widgets and occasionally associate state to widgets.<BR>
+**Unique IDs are used internally to track active widgets and occasionally associate state with widgets.<BR>
 Unique IDs are implicitly built from the hash of multiple elements that identify the "path" to the UI element.**
 
-You can use `Demo>Tools>ID Stack Tool` or call `ImGui::ShowIDStackToolWindow()`. The tool display intermediate values leading to the creation of a unique ID, making things easier to debug and understand.
+You can use `Demo>Tools>ID Stack Tool` or call `ImGui::ShowIDStackToolWindow()`. The tool displays intermediate values leading to the creation of a unique ID, making things easier to debug and understand.
 
 ![Stack tool](https://user-images.githubusercontent.com/8225057/136235657-a0ea5665-dcd1-423f-9be6-dc3f8ced8f12.png)
 
-- Unique ID are often derived from a string label and at minimum scoped within their host window:
+- Unique IDs are often derived from a string label and at minimum scoped within their host window:
 ```cpp
 Begin("MyWindow");
 Button("OK");          // Label = "OK",     ID = hash of ("MyWindow", "OK")
 Button("Cancel");      // Label = "Cancel", ID = hash of ("MyWindow", "Cancel")
 End();
 ```
-- Other elements such as tree nodes, etc. also pushes to the ID stack:
+- Other elements such as tree nodes, etc. also push to the ID stack:
 ```cpp
 Begin("MyWindow");
 if (TreeNode("MyTreeNode"))
@@ -446,7 +446,7 @@ Button("OK");          // Label = "OK",     ID = hash of ("MyOtherWindow", "OK")
 End();
 ```
 
-- If you have a same ID twice in the same location, you'll have a conflict:
+- If you have the same ID twice in the same location, you'll have a conflict:
 ```cpp
 Begin("MyWindow");
 Button("OK");
@@ -456,7 +456,7 @@ End();
 ```
 Fear not! This is easy to solve and there are many ways to solve it!
 
-- Solving ID conflict in a simple/local context:
+- Solving ID conflicts in a simple/local context:
 When passing a label you can optionally specify extra ID information within the string itself.
 Use "##" to pass a complement to the ID that won't be visible to the end-user.
 This helps solve the simple collision cases when you know e.g. at compilation time which items
@@ -470,9 +470,9 @@ Button("##foo");       // Label = "",       ID = hash of ("MyWindow", "##foo")  
 End();
 ```
 
-- Solving ID conflict in a more general manner:
-Use `PushID()` / `PopID()` to create scopes and manipulate the ID stack, as to avoid ID conflicts
-within the same window. This is the most convenient way of distinguishing ID when iterating and
+- Solving ID conflicts in a more general manner:
+Use `PushID()` / `PopID()` to create scopes and manipulate the ID stack, so as to avoid ID conflicts
+within the same window. This is the most convenient way of distinguishing IDs when iterating and
 creating many UI elements programmatically.
 You can push a pointer, a string, or an integer value into the ID stack.
 Remember that IDs are formed from the concatenation of _everything_ pushed into the ID stack.
@@ -481,7 +481,7 @@ At each level of the stack, we store the seed used for items at this level of th
 Begin("Window");
 for (int i = 0; i < 100; i++)
 {
-  PushID(i);           // Push i to the id tack
+  PushID(i);           // Push i to the ID stack
   Button("Click");     // Label = "Click",  ID = hash of ("Window", i, "Click")
   PopID();
 }
@@ -522,11 +522,11 @@ if (TreeNode("node"))  // <-- this function call will do a PushID() for you (unl
 ```
 
 When working with trees, IDs are used to preserve the open/close state of each tree node.
-Depending on your use cases you may want to use strings, indices, or pointers as ID.
-- e.g. when following a single pointer that may change over time, using a static string as ID
-will preserve your node open/closed state when the targeted object change.
-- e.g. when displaying a list of objects, using indices or pointers as ID will preserve the
-node open/closed state differently. See what makes more sense in your situation!
+Depending on your use cases you may want to use strings, indices, or pointers as IDs.
+- e.g. when following a single pointer that may change over time, using a static string as an ID
+will preserve your node's open/closed state when the targeted object changes.
+- e.g. when displaying a list of objects, using indices or pointers as IDs will preserve the
+node's open/closed state differently. See what makes more sense in your situation!
 
 ##### [Return to Index](#index)
 
@@ -547,7 +547,7 @@ node open/closed state differently. See what makes more sense in your situation!
 1.92 introduced `ImTextureRef` in June 2025.
 - All drawing functions using `ImTextureID` were changed to use `ImTextureRef`.
 - You can trivially create a `ImTextureRef` from a `ImTextureID`.
-- **If you use Image functions with textures that you have loaded/created yourself, you will mostly likely only ever store/manipulate `ImTextureID` and then pass them as `ImTextureRef`.**
+- **If you use Image functions with textures that you have loaded/created yourself, you will most likely only ever store/manipulate `ImTextureID` and then pass them as `ImTextureRef`.**
 - You only NEED to manipulate `ImTextureRef` when dealing with textures managed by the backend itself, aka mainly the atlas texture for now.
 - We intentionally do not provide an implicit `ImTextureRef` -> `ImTextureID` cast operator because it is technically lossy to convert ImTextureRef to ImTextureID before rendering.
 
@@ -557,12 +557,12 @@ node open/closed state differently. See what makes more sense in your situation!
 typedef ImU64 ImTextureID;  // Default: store up to 64-bits (any pointer or integer). A majority of backends are ok with that.
 #endif
 ```
-- When a Rendered Backend creates a texture, it store its native identifier into a ImTextureID value (e.g. Used by DX11 backend to a `ID3D11ShaderResourceView*`; Used by OpenGL backends to store `GLuint`; Used by SDLGPU backend to store a `SDL_GPUTextureSamplerBinding*`, etc.).
-- User may submit their own textures to e.g. `ImGui::Image()` function by passing this value.
-- During the rendering loop, the Renderer Backend retrieve the ImTextureID, which stored inside a ImTextureRef, which is stored inside ImDrawCmd.
+- When a Renderer Backend creates a texture, it stores its native identifier in a ImTextureID value (e.g. used by the DX11 backend to store a `ID3D11ShaderResourceView*`; used by OpenGL backends to store `GLuint`; used by the SDLGPU backend to store a `SDL_GPUTextureSamplerBinding*`, etc.).
+- Users may submit their own textures to e.g. `ImGui::Image()` function by passing this value.
+- During the rendering loop, the Renderer Backend retrieves the ImTextureID, which is stored inside a ImTextureRef, which is stored inside ImDrawCmd.
 - Compile-time type configuration:
   - To use something other than a 64-bit value: add '#define ImTextureID MyTextureType*' in your imconfig.h file.
-  - This can be whatever to you want it to be! read the FAQ entry about textures for details.
+  - This can be whatever you want it to be! Read the FAQ entry about textures for details.
   - You may decide to store a higher-level structure containing texture, sampler, shader etc. with various constructors if you like. You will need to implement ==/!= operators.
 
 **ImTextureRef = higher-level identifier for a texture.**
@@ -574,7 +574,7 @@ struct ImTextureRef
     ImTextureRef(ImTextureID tex_id)        { _TexData = nullptr; _TexID = tex_id; }
     inline ImTextureID  GetTexID() const    { return _TexData ? _TexData->TexID : _TexID; }
 
-    // Members (either are set, never both!)
+    // Members (one is set, never both!)
     ImTextureData*      _TexData;           //      A texture, generally owned by a ImFontAtlas. Will convert to ImTextureID during render loop, after texture has been uploaded.
     ImTextureID         _TexID;             // _OR_ Low-level backend texture identifier, if already uploaded or created by user/app. Generally provided to e.g. ImGui::Image() calls.
 };
@@ -586,23 +586,23 @@ struct ImTextureRef
    - Because of this, when displaying your own texture you are likely to ever only manage ImTextureID values on your side.
  - When a texture is created by the backend, we store a `ImTextureData*` which becomes an indirection to extract the `ImTextureID` value during rendering, after texture upload has happened.
  - To create a `ImTextureRef` from a `ImTextureData*` you can use `ImTextureData::GetTexRef()`.
-   We intentionally do not provide an `ImTextureRef` constructor for this: we don't expect this to be frequently useful to the end-user, and it would be erroneously called by many legacy code.
- - There is no constructor to create a `ImTextureRef` from a `ImTextureData*` as we don't expect this to be useful to the end-user, and it would be erroneously called by many legacy code.
+   We intentionally do not provide a `ImTextureRef` constructor for this: we don't expect this to be frequently useful to the end-user, and it would be erroneously called by much legacy code.
+ - There is no constructor to create a `ImTextureRef` from a `ImTextureData*` as we don't expect this to be useful to the end-user, and it would be erroneously called by much legacy code.
  - If you want to bind the current atlas when using custom rectangles, you can use `io.Fonts->TexRef`.
- - Binding generators for languages such as C (which don't have constructors), should provide a helper, e.g. `inline ImTextureRef ImTextureRefFromID(ImTextureID tex_id) { ImTextureRef tex_ref = { ._TexData = nullptr, .TexID = tex_id }; return tex_ref; }`
+ - Binding generators for languages such as C (which don't have constructors) should provide a helper, e.g. `inline ImTextureRef ImTextureRefFromID(ImTextureID tex_id) { ImTextureRef tex_ref = { ._TexData = nullptr, ._TexID = tex_id }; return tex_ref; }`
 
-**Please read documentations or tutorials on your graphics API to understand how to display textures on the screen before moving onward.**
+**Please read documentation or tutorials on your graphics API to understand how to display textures on the screen before moving onward.**
 
 Long explanation:
 - Dear ImGui's job is to create "meshes", defined in a renderer-agnostic format made of draw commands and vertices. At the end of the frame, those meshes (ImDrawList) will be displayed by your rendering function. They are made up of textured polygons and the code to render them is generally fairly short (a few dozen lines). In the examples/ folder, we provide functions for popular graphics APIs (OpenGL, DirectX, etc.).
 - Each rendering function decides on a data type to represent "textures". The concept of what is a "texture" is entirely tied to your underlying engine/graphics API.
 We carry the information to identify a "texture" in the ImTextureID type, which itself tends to be stored inside a ImTextureRef.
-ImTextureID default to ImU64 aka 8 bytes worth of data: just enough to store one pointer or integer of your choice.
-Dear ImGui doesn't know or understand what you are storing in ImTextureID, it merely passes values until they reach your rendering function.
+ImTextureID defaults to ImU64 aka 8 bytes worth of data: just enough to store one pointer or integer of your choice.
+Dear ImGui doesn't know or understand what you are storing in ImTextureID: it merely passes values until they reach your rendering function.
 - In the [examples/](https://github.com/ocornut/imgui/tree/master/examples) backends, for each graphics API we decided on a type that is likely to be a good representation for specifying an image from the end-user perspective. This is what the _examples_ rendering functions are using:
 ```cpp
 OpenGL:
-- ImTextureID should contains 'GLuint' (GL texture identifier).
+- ImTextureID should contain a 'GLuint' (GL texture identifier).
 - See ImGui_ImplOpenGL3_RenderDrawData() function in imgui_impl_opengl3.cpp
 ```
 ```cpp
@@ -617,10 +617,10 @@ DirectX11:
 ```
 ```cpp
 DirectX12:
-- ImTextureID should contain a 'D3D12_GPU_DESCRIPTOR_HANDLE' (always 64-bits)
+- ImTextureID should contain a 'D3D12_GPU_DESCRIPTOR_HANDLE' (always 64-bit)
 - See ImGui_ImplDX12_RenderDrawData() function in imgui_impl_dx12.cpp
 ```
-For example, in the OpenGL example backend we store raw OpenGL texture identifier (GLuint) inside ImTextureID.
+For example, in the OpenGL example backend we store a raw OpenGL texture identifier (GLuint) inside ImTextureID.
 Whereas in the DirectX11 example backend we store a pointer to ID3D11ShaderResourceView inside ImTextureID, which is a higher-level structure tying together both the texture and information about its format and how to read it.
 
 - If you have a custom engine built over e.g. OpenGL, instead of passing GLuint around you may decide to use a high-level data type to carry information about the texture as well as how to display it (shaders, etc.). The decision of what to use as ImTextureID can always be made better by knowing how your codebase is designed. If your engine has high-level data types for "textures" and "material" then you may want to use them.
@@ -651,13 +651,13 @@ Here are some examples:
 ```cpp
 GLuint my_tex = XXX;
 ImTextureID my_imtexid;
-my_imtexid = (ImTextureID)(intptr_t)my_tex;                     // cast a GLuint into a ImTextureID (we don't take its address! we just copy the address)
+my_imtexid = (ImTextureID)(intptr_t)my_tex;                     // cast a GLuint into a ImTextureID (we don't take its address! we just copy the value)
 my_tex = (GLuint)(intptr_t)my_imtexid;                          // cast a ImTextureID into a GLuint
 
 ID3D11ShaderResourceView* my_dx11_srv = XXX;
 ImTextureID my_imtexid;
 my_imtexid = (ImTextureID)(intptr_t)my_dx11_srv;                // cast a ID3D11ShaderResourceView* into an opaque ImTextureID
-my_dx11_srv = (ID3D11ShaderResourceView*)(intptr_t)_my_imtexid; // cast a ImTextureID into a ID3D11ShaderResourceView*
+my_dx11_srv = (ID3D11ShaderResourceView*)(intptr_t)my_imtexid;  // cast a ImTextureID into a ID3D11ShaderResourceView*
 ```
 Finally, you may call `ImGui::ShowMetricsWindow()` to explore/visualize/understand how the ImDrawList are generated.
 
@@ -675,7 +675,7 @@ We do not export maths operators by default in imgui.h in order to not conflict 
 
 ### Q: How can I use my own maths types instead of ImVec2/ImVec4?
 
-You can setup your [imconfig.h](https://github.com/ocornut/imgui/blob/master/imconfig.h) file with `IM_VEC2_CLASS_EXTRA`/`IM_VEC4_CLASS_EXTRA` macros to add implicit type conversions to our own maths types.
+You can set up your [imconfig.h](https://github.com/ocornut/imgui/blob/master/imconfig.h) file with `IM_VEC2_CLASS_EXTRA`/`IM_VEC4_CLASS_EXTRA` macros to add implicit type conversions to our own maths types.
 This way you will be able to use your own types everywhere, e.g. passing `MyVector2` or `glm::vec2` to ImGui functions instead of `ImVec2`.
 
 ##### [Return to Index](#index)
@@ -687,20 +687,20 @@ This way you will be able to use your own types everywhere, e.g. passing `MyVect
 - Being highly portable (backends/bindings for several languages, frameworks, programming styles, obscure or older platforms/compilers), and aiming for compatibility & performance suitable for every modern real-time game engine, Dear ImGui does not use any of std C++ types. We use raw types (e.g. char* instead of std::string) because they adapt to more use cases.
 - To use ImGui::InputText() with a std::string or any resizable string class, see [misc/cpp/imgui_stdlib.h](https://github.com/ocornut/imgui/blob/master/misc/cpp/imgui_stdlib.h).
 - To use combo boxes and list boxes with `std::vector` or any other data structure: the `BeginCombo()/EndCombo()` API
-lets you iterate and submit items yourself, so does the `ListBoxHeader()/ListBoxFooter()` API.
-Prefer using them over the old and awkward `Combo()/ListBox()` api.
+lets you iterate and submit items yourself; so does the `ListBoxHeader()/ListBoxFooter()` API.
+Prefer using them over the old and awkward `Combo()/ListBox()` API.
 - Generally for most high-level types you should be able to access the underlying data type.
 You may write your own one-liner wrappers to facilitate user code (tip: add new functions in ImGui:: namespace from your code).
 - Dear ImGui applications often need to make intensive use of strings. It is expected that many of the strings you will pass
 to the API are raw literals (free in C/C++) or allocated in a manner that won't incur a large cost on your application.
-Please bear in mind that using `std::string` on applications with a large amount of UI may incur unsatisfactory performances.
+Please bear in mind that using `std::string` on applications with a large amount of UI may incur unsatisfactory performance.
 Modern implementations of `std::string` often include small-string optimization (which is often a local buffer) but those
 are not configurable and not the same across implementations.
 - If you are finding your UI traversal cost to be too large, make sure your string usage is not leading to an excessive amount
 of heap allocations. Consider using literals, statically sized buffers, and your own helper functions. A common pattern
 is that you will need to build lots of strings on the fly, and their maximum length can be easily scoped ahead.
 One possible implementation of a helper to facilitate printf-style building of strings: https://github.com/ocornut/Str
-This is a small helper where you can instance strings with configurable local buffers length. Many game engines will
+This is a small helper where you can instantiate strings with configurable local buffer lengths. Many game engines will
 provide similar or better string helpers.
 
 Using string views:
@@ -713,7 +713,7 @@ Using string views:
 
 ### Q: How can I display custom shapes? (using low-level ImDrawList API)
 
-- You can use the low-level `ImDrawList` api to render shapes within a window.
+- You can use the low-level `ImDrawList` API to render shapes within a window.
 ```cpp
 ImGui::Begin("My shapes");
 
@@ -728,19 +728,19 @@ draw_list->AddCircleFilled(ImVec2(p.x + 50, p.y + 50), 30.0f, IM_COL32(255, 0, 0
 // Draw a 3 pixel thick yellow line
 draw_list->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + 100.0f, p.y + 100.0f), IM_COL32(255, 255, 0, 255), 3.0f);
 
-// Advance the ImGui cursor to claim space in the window (otherwise the window will appear small and needs to be resized)
+// Advance the ImGui cursor to claim space in the window (otherwise the window will appear small and need to be resized)
 ImGui::Dummy(ImVec2(200, 200));
 
 ImGui::End();
 ```
 ![ImDrawList usage](https://raw.githubusercontent.com/wiki/ocornut/imgui/tutorials/CustomRendering01.png)
 
-- Refer to "Demo > Examples > Custom Rendering" in the demo window and read the code of `ShowExampleAppCustomRendering()` in `imgui_demo.cpp` from more examples.
+- Refer to "Demo > Examples > Custom Rendering" in the demo window and read the code of `ShowExampleAppCustomRendering()` in `imgui_demo.cpp` for more examples.
 - To generate colors: you can use the macro `IM_COL32(255,255,255,255)` to generate them at compile time, or use `ImGui::GetColorU32(IM_COL32(255,255,255,255))` or `ImGui::GetColorU32(ImVec4(1.0f,1.0f,1.0f,1.0f))` to generate a color that is multiplied by the current value of `style.Alpha`.
-- Math operators: if you have setup `IM_VEC2_CLASS_EXTRA` in `imconfig.h` to bind your own math types, you can use your own math types and their natural operators instead of ImVec2. ImVec2 by default doesn't export any math operators in the public API. You may use `#define IMGUI_DEFINE_MATH_OPERATORS` `#include "imgui.h"` to use our math operators, but instead prefer using your own math library and set it up in `imconfig.h`.
+- Math operators: if you have set up `IM_VEC2_CLASS_EXTRA` in `imconfig.h` to bind your own math types, you can use your own math types and their natural operators instead of ImVec2. ImVec2 by default doesn't export any math operators in the public API. You may use `#define IMGUI_DEFINE_MATH_OPERATORS` `#include "imgui.h"` to use our math operators, but instead prefer using your own math library and set it up in `imconfig.h`.
 - You can use `ImGui::GetBackgroundDrawList()` or `ImGui::GetForegroundDrawList()` to access draw lists which will be displayed behind and over every other Dear ImGui window (one bg/fg drawlist per viewport). This is very convenient if you need to quickly display something on the screen that is not associated with a Dear ImGui window.
 - You can also create your own empty window and draw inside it. Call Begin() with the NoBackground | NoDecoration | NoSavedSettings | NoInputs flags (The `ImGuiWindowFlags_NoDecoration` flag itself is a shortcut for NoTitleBar | NoResize | NoScrollbar | NoCollapse). Then you can retrieve the ImDrawList* via `GetWindowDrawList()` and draw to it in any way you like.
-- You can create your own ImDrawList instance. You'll need to initialize them with `ImGui::GetDrawListSharedData()`, or create your own instancing `ImDrawListSharedData`, and then call your renderer function with your own ImDrawList or ImDrawData data.
+- You can create your own ImDrawList instance. You'll need to initialize it with `ImGui::GetDrawListSharedData()`, or create your own instance of `ImDrawListSharedData`, and then call your renderer function with your own ImDrawList or ImDrawData data.
 - Looking for fun? The [ImDrawList coding party 2020](https://github.com/ocornut/imgui/issues/3606) thread is full of "don't do this at home" extreme uses of the ImDrawList API.
 
 ##### [Return to Index](#index)
@@ -749,15 +749,15 @@ ImGui::End();
 
 ### About Multi-Threading
 
-A same Dear ImGui context may be not used from multiple threads in parallel.
+The same Dear ImGui context may NOT be used from multiple threads in parallel.
 
-If you want to use a same context within parallel tasks for occasional debug purpose, consider using a lock.
+If you want to use the same context within parallel tasks for occasional debugging purposes, consider using a lock.
 
 If you want to submit contents from a main/update thread but render Dear ImGui output in a dedicated render thread, you'll need to stage `ImDrawData` and texture requests. See the `ImDrawDataSnapshot` and `ImTextureQueue` helpers in [imgui_threaded_rendering](https://github.com/ocornut/imgui_club#imgui_threaded_rendering). Also see topics with [label: multi-threading](https://github.com/ocornut/imgui/issues?q=label%3Amulti-threading).
 
-If you use multiple Dear ImGui contexts and want to use them from multiple threads, you need to `#define GImGui` to become a TLS variable (see details near the definition of `GImGui`. If you need to display multiple contexts simultaneously, consider using [imgui_multicontext_compositor](https://github.com/ocornut/imgui_club#imgui_multicontext_compositor). Also see topics with [label: multi-contexts](https://github.com/ocornut/imgui/issues?q=label%3Amulti-contexts).
+If you use multiple Dear ImGui contexts and want to use them from multiple threads, you need to `#define GImGui` to become a TLS variable (see details near the definition of `GImGui`). If you need to display multiple contexts simultaneously, consider using [imgui_multicontext_compositor](https://github.com/ocornut/imgui_club#imgui_multicontext_compositor). Also see topics with [label: multi-contexts](https://github.com/ocornut/imgui/issues?q=label%3Amulti-contexts).
 
-There is a script/patch to make the API take an explicit context pointer: [#5856](https://github.com/ocornut/imgui/pull/5856). It is presently unmaintained and likely to easy to update. It has been decided that the change is not currently worth applying to main-line but maybe will be in a future version.
+There is a script/patch to make the API take an explicit context pointer: [#5856](https://github.com/ocornut/imgui/pull/5856). It is presently unmaintained and likely to be easy to update. It has been decided that the change is not currently worth applying to main-line but maybe will be in a future version.
 
 ---
 
@@ -787,7 +787,7 @@ To change font and font size:
 ImGui::PushFont(new_font, 42.0f);
 ```
 
-In `docking` branch or with multi-viewports:
+In the `docking` branch or with multi-viewports:
 ```cpp
 io.ConfigDpiScaleFonts = true;          // (Docking branch only) Automatically overwrite style.FontScaleDpi in Begin() when Monitor DPI changes. This will scale fonts but _NOT_ scale sizes/padding for now.
 io.ConfigDpiScaleViewports = true;      // (Docking branch only) Scale Dear ImGui and Platform Windows when Monitor DPI changes.
@@ -795,15 +795,15 @@ io.ConfigDpiScaleViewports = true;      // (Docking branch only) Scale Dear ImGu
 
 **Scaling style** (paddings, spacings, thicknesses)
 
-This is still massively work in progress, expect turbulence.
+This is still very much a work in progress. Expect turbulence.
 Style values are currently not easily scalable dynamically.
-For single viewport application you can call once:
+For a single-viewport application, you can call this once:
 ```cpp
 style.ScaleAllSizes(factor); // call once!
 ```
 If you need to change the scaling factor, it is currently most practical to reset the style and call this again with a new value.
 
-Your UI code should avoid using hardcoded constants for size and positioning. Prefer to express values as multiple of reference values such as `ImGui::GetFontSize()` or `ImGui::GetFrameHeight()`. So e.g. instead of seeing a hardcoded height of 500 for a given item/window, you may want to use `30*ImGui::GetFontSize()` instead.
+Your UI code should avoid using hardcoded constants for size and positioning. Prefer to express values as multiples of reference values such as `ImGui::GetFontSize()` or `ImGui::GetFrameHeight()`. So e.g. instead of seeing a hardcoded height of 500 for a given item/window, you may want to use `30*ImGui::GetFontSize()` instead.
 
 Down the line Dear ImGui will provide a variety of standardized reference values to facilitate using this. This is expected to happen during subsequent 1.92.x releases.
 
@@ -817,7 +817,7 @@ If this is not done, Windows will scale the application window and the UI text w
 - For SDL3: the flag `SDL_WINDOW_HIGH_PIXEL_DENSITY` needs to be passed to `SDL_CreateWindow()`.
 - For GLFW: this is done automatically.
 - For other Windows projects with other backends, or wrapper projects:
-  - We provide a `ImGui_ImplWin32_EnableDpiAwareness()` helper method in the Win32 backend.
+  - We provide an `ImGui_ImplWin32_EnableDpiAwareness()` helper method in the Win32 backend.
   - Use an [application manifest file](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process) to set the `<dpiAware>` property.
 
 ### Q: How can I load a different font than the default?
@@ -829,14 +829,14 @@ io.Fonts->AddFontFromFileTTF("myfontfile.ttf", size_in_pixels);
 io.Fonts->GetTexDataAsRGBA32() or GetTexDataAsAlpha8()
 ```
 
-Default is ProggyClean.ttf, monospace, rendered at size 13, embedded in dear imgui's source code.
+The default is ProggyClean.ttf, monospace, rendered at size 13, embedded in Dear ImGui's source code.
 
-(Tip: monospace fonts are convenient because they allow to facilitate horizontal alignment directly at the string level.)
+(Tip: monospace fonts are convenient because they facilitate horizontal alignment directly at the string level.)
 
 (Read the [docs/FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md) file for more details about font loading.)
 
 New programmers: remember that in C/C++ and most programming languages if you want to use a
-backslash \ within a string literal, you need to write it double backslash "\\":
+backslash \ within a string literal, you need to write a double backslash "\\":
 
 ```cpp
 io.Fonts->AddFontFromFileTTF("MyFolder\MyFont.ttf", size);  // WRONG (you are escaping the M here!)
@@ -851,7 +851,7 @@ io.Fonts->AddFontFromFileTTF("MyFolder/MyFont.ttf", size);  // ALSO CORRECT
 ### Q: How can I easily use icons in my application?
 The most convenient and practical way is to merge an icon font such as FontAwesome inside your
 main font. Then you can refer to icons within your strings.
-Read the [docs/FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md) file for more details about icons font loading.
+Read the [docs/FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md) file for more details about icon font loading.
 
 ##### [Return to Index](#index)
 
@@ -875,7 +875,7 @@ Before 1.92, when loading a font, pass custom Unicode ranges to specify the glyp
 // Add default Japanese ranges
 io.Fonts->AddFontFromFileTTF("myfontfile.ttf", size_in_pixels, nullptr, io.Fonts->GetGlyphRangesJapanese());
 
-// Or create your own custom ranges (e.g. for a game you can feed your entire game script and only build the characters the game need)
+// Or create your own custom ranges (e.g. for a game you can feed your entire game script and only build the characters the game needs)
 ImVector<ImWchar> ranges;
 ImFontGlyphRangesBuilder builder;
 builder.AddText("Hello world");                        // Add a string (here "Hello world" contains 7 unique characters)
@@ -887,13 +887,13 @@ io.Fonts->AddFontFromFileTTF("myfontfile.ttf", 16.0f, nullptr, ranges.Data);
 
 All your strings need to use UTF-8 encoding.
 You need to tell your compiler to use UTF-8, or in C++11 you can encode a string literal in UTF-8 by using the u8"hello" syntax.
-Specifying literal in your source code using a local code page (such as CP-923 for Japanese or CP-1251 for Cyrillic) will NOT work!
+Specifying literals in your source code using a local code page (such as CP-923 for Japanese or CP-1251 for Cyrillic) will NOT work!
 See [About UTF-8 Encoding](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md#about-utf-8-encoding) section
 of [FONTS.md](https://github.com/ocornut/imgui/blob/master/docs/FONTS.md) for details about UTF-8 Encoding.
 
 Text input: it is up to your application to pass the right character code by calling `io.AddInputCharacter()`.
 The applications in examples/ are doing that.
-Windows: you can use the WM_CHAR or WM_UNICHAR or WM_IME_CHAR message (depending if your app is built using Unicode or MultiByte mode).
+Windows: you can use the WM_CHAR or WM_UNICHAR or WM_IME_CHAR message (depending on whether your app is built using Unicode or MultiByte mode).
 You may also use `MultiByteToWideChar()` or `ToUnicode()` to retrieve Unicode codepoints from MultiByte characters or keyboard state.
 Windows: if your language is relying on an Input Method Editor (IME), you can write your HWND to `ImGui::GetMainViewport()->PlatformHandleRaw`
 for the default implementation of `GetPlatformIO().Platform_SetImeDataFn()` to set your Microsoft IME position correctly.
@@ -923,7 +923,7 @@ Yes. People have written game editors, data browsers, debuggers, profilers, and 
 
 Dear ImGui is very programmer-centric and the immediate-mode GUI paradigm might require you to readjust some habits before you can realize its full potential. Dear ImGui is about making things that are simple, efficient, and powerful.
 
-Dear ImGui is built to be efficient and scalable toward the needs for AAA-quality applications running all day. The IMGUI paradigm offers different opportunities for optimization than the more typical RMGUI paradigm.
+Dear ImGui is built to be efficient and scalable toward the needs of AAA-quality applications running all day. The IMGUI paradigm offers different opportunities for optimization than the more typical RMGUI paradigm.
 
 ##### [Return to Index](#index)
 
@@ -933,18 +933,18 @@ Dear ImGui is built to be efficient and scalable toward the needs for AAA-qualit
 
 Somewhat. You can alter the look of the interface to some degree: changing colors, sizes, padding, rounding, and fonts. However, as Dear ImGui is designed and optimized to create debug tools, the amount of skinning you can apply is limited. There is only so much you can stray away from the default look and feel of the interface. Dear ImGui is NOT designed to create a user interface for games, although with ingenious use of the low-level API you can do it.
 
-A reasonably skinned application may look like (screenshot from [#2529](https://github.com/ocornut/imgui/issues/2529#issuecomment-524281119)):
+A reasonably skinned application may look like this (screenshot from [#2529](https://github.com/ocornut/imgui/issues/2529#issuecomment-524281119)):
 ![minipars](https://user-images.githubusercontent.com/314805/63589441-d9794f00-c5b1-11e9-8d96-cfc1b93702f7.png)
 
 ##### [Return to Index](#index)
 
 ---
 
-### Q: Why using C++ (as opposed to C)?
+### Q: Why use C++ (as opposed to C)?
 
-Dear ImGui takes advantage of a few C++ language features for convenience but nothing anywhere Boost insanity/quagmire. Dear ImGui doesn't use any C++ header file. Dear ImGui uses a very small subset of C++11 features. In particular, function overloading and default parameters are used to make the API easier to use and code terser. Doing so I believe the API is sitting on a sweet spot and giving up on those features would make the API more cumbersome. Other features such as namespace, constructors, and templates (in the case of the ImVector<> class) are also relied on as a convenience.
+Dear ImGui takes advantage of a few C++ language features for convenience but nothing anywhere near Boost insanity/quagmire. Dear ImGui doesn't use any C++ header file. Dear ImGui uses a very small subset of C++11 features. In particular, function overloading and default parameters are used to make the API easier to use and code terser. Doing so I believe the API is sitting on a sweet spot and giving up on those features would make the API more cumbersome. Other features such as namespaces, constructors, and templates (in the case of the ImVector<> class) are also relied on as a convenience.
 
-There is an auto-generated [c-api for Dear ImGui (cimgui)](https://github.com/cimgui/cimgui) by Sonoro1234 and Stephan Dilly. It is designed for creating bindings to other languages. If possible, I would suggest using your target language functionalities to try replicating the function overloading and default parameters used in C++ else the API may be harder to use. Also see [Bindings](https://github.com/ocornut/imgui/wiki/Bindings) for various third-party bindings.
+Both [Dear Bindings](https://github.com/dearimgui/dear_bindings) (ours) and [cimgui](https://github.com/cimgui/cimgui) are designed to create bindings for C and other languages. If available, use your target language's features to try replicating the function overloading and default parameters used in C++ (otherwise your the API may be harder to use). Also see [Bindings](https://github.com/ocornut/imgui/wiki/Bindings) for various third-party bindings.
 
 ##### [Return to Index](#index)
 
@@ -953,12 +953,12 @@ There is an auto-generated [c-api for Dear ImGui (cimgui)](https://github.com/ci
 # Q&A: Community
 
 ### Q: How can I help?
-- Businesses: please reach out to `omar AT dearimgui.com` if you work in a place using Dear ImGui! We can discuss ways for your company to fund development via invoiced technical support, maintenance, or sponsoring contacts. This is among the most useful thing you can do for Dear ImGui. With increased funding, we can hire more people to work on this project. Please see [Funding](https://github.com/ocornut/imgui/wiki/Funding) page.
+- Businesses: please reach out to `omar AT dearimgui.com` if you work in a place using Dear ImGui! We can discuss ways for your company to fund development via invoiced technical support, maintenance, or sponsoring contracts. This is among the most useful things you can do for Dear ImGui. With increased funding, we can hire more people to work on this project. Please see the [Funding](https://github.com/ocornut/imgui/wiki/Funding) page.
 - Individuals: you can support continued maintenance and development via PayPal donations. See [README](https://github.com/ocornut/imgui/blob/master/docs/README.md).
 - If you are experienced with Dear ImGui and C++, look at [GitHub Issues](https://github.com/ocornut/imgui/issues), [GitHub Discussions](https://github.com/ocornut/imgui/discussions), the [Wiki](https://github.com/ocornut/imgui/wiki), read [docs/TODO.txt](https://github.com/ocornut/imgui/blob/master/docs/TODO.txt), and see how you want to help and can help!
 - Disclose your usage of Dear ImGui via a dev blog post, a tweet, a screenshot, a mention somewhere, etc.
-You may post screenshots or links in the [gallery threads](https://github.com/ocornut/imgui/issues?q=label%3Agallery). Visuals are ideal as they inspire other programmers. Disclosing your use of Dear ImGui helps the library grow credibility, and helps other teams and programmers with taking decisions.
-- If you have issues or if you need to hack into the library, even if you don't expect any support it is useful that you share your issues or sometimes incomplete PR.
+You may post screenshots or links in the [gallery threads](https://github.com/ocornut/imgui/issues?q=label%3Agallery). Visuals are ideal as they inspire other programmers. Disclosing your use of Dear ImGui helps the library grow credibility, and helps other teams and programmers with making decisions.
+- If you have issues or if you need to hack into the library, even if you don't expect any support it is useful that you share your issues or sometimes incomplete PRs.
 
 ##### [Return to Index](#index)
 

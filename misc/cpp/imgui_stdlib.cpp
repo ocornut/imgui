@@ -2,7 +2,7 @@
 
 // This is also an example of how you may wrap your own similar types.
 // TL;DR; this is using the ImGuiInputTextFlags_CallbackResize facility,
-// which also demonstrated in 'Dear ImGui Demo->Widgets->Text Input->Resize Callback'.
+// which is also demonstrated in 'Dear ImGui Demo->Widgets->Text Input->Resize Callback'.
 
 // Changelog:
 // - v0.10: Initial version. Added InputText() / InputTextMultiline() calls with std::string
@@ -16,7 +16,7 @@
 //   ImGui::InputText("my string", &my_string);
 // }
 
-// See more C++ related extension (fmt, RAII, syntactic sugar) on Wiki:
+// See more C++ related extensions (fmt, RAII, syntactic sugar) on the Wiki:
 //   https://github.com/ocornut/imgui/wiki/Useful-Extensions#cness
 
 #include "imgui.h"

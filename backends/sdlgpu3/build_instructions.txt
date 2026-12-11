@@ -24,7 +24,7 @@ Instructions to rebuild imgui_impl_sdlgpu3_shaders.h
     Proceed to step 4
 
 
-3-C) Compiling for Metal (On windows you'll need the Metal Developer Tools for Windows, on linux you might use wine, but I never tested it):
+3-C) Compiling for Metal (On Windows you'll need the Metal Developer Tools for Windows, on Linux you might use Wine, but I never tested it):
 
     ./shadercross vertex.spv -s SPIRV -d MSL -t vertex -e main -o vertex.metal
     ./shadercross fragment.spv -s SPIRV -d MSL -t fragment -e main -o fragment.metal
@@ -39,4 +39,4 @@ Instructions to rebuild imgui_impl_sdlgpu3_shaders.h
     Proceed to step 4
 
 
-4) Use a tool like https://notisrac.github.io/FileToCArray/ or misc/fonts/binary_to_compressed_c.cpp in imgui repository to convert the file to a uint8_t array.
+4) Use a tool like https://notisrac.github.io/FileToCArray/ or misc/fonts/binary_to_compressed_c.cpp in the imgui repository to convert the file to a uint8_t array.

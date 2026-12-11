@@ -78,7 +78,7 @@ void android_main(struct android_app* app)
             if (app->destroyRequested != 0)
             {
                 // shutdown() should have been called already while processing the
-                // app command APP_CMD_TERM_WINDOW. But we play save here
+                // app command APP_CMD_TERM_WINDOW. But we play it safe here
                 if (!g_Initialized)
                     Shutdown();
 
@@ -172,7 +172,7 @@ void Init(struct android_app* app)
     //io.Fonts->AddFontDefaultVector();
     //io.Fonts->AddFontDefaultBitmap();
 
-    // Important: when calling AddFontFromMemoryTTF(), ownership of font_data is transferred by Dear ImGui by default (deleted is handled by Dear ImGui), unless we set FontDataOwnedByAtlas=false in ImFontConfig
+    // Important: when calling AddFontFromMemoryTTF(), ownership of font_data is transferred to Dear ImGui by default (deletion is handled by Dear ImGui), unless we set FontDataOwnedByAtlas=false in ImFontConfig
     //void*   font_data;
     //int     font_data_size;
     //ImFont* font;
@@ -202,7 +202,7 @@ void MainLoopStep()
         return;
 
     // Our state
-    // (we use static, which essentially makes the variable globals, as a convenience to keep the example code easy to follow)
+    // (we use static, which essentially makes the variables global, as a convenience to keep the example code easy to follow)
     static bool show_demo_window = true;
     static bool show_another_window = false;
     static ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
@@ -233,7 +233,7 @@ void MainLoopStep()
 
         ImGui::Begin("Hello, world!"); // Create a window called "Hello, world!" and append into it.
 
-        ImGui::Text("This is some useful text.");               // Display some text (you can use a format strings too)
+        ImGui::Text("This is some useful text.");               // Display some text (you can use format strings too)
         ImGui::Checkbox("Demo Window", &show_demo_window);      // Edit bools storing our window open/close state
         ImGui::Checkbox("Another Window", &show_another_window);
 

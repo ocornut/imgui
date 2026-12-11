@@ -7,10 +7,10 @@ Since Visual Studio 2022 version 17.6 Preview 2 (currently available as a "Previ
 It is possible to add the .natstepfilter file to your project file and it will automatically be used.
 (https://developercommunity.visualstudio.com/t/allow-natstepfilter-and-natjmc-to-be-included-as-p/561718)
 
-For older Visual Studio version prior to 2022 17.6 Preview 2:
+For older Visual Studio versions prior to 2022 17.6 Preview 2:
 * copy in %USERPROFILE%\Documents\Visual Studio XXXX\Visualizers (current user)
 * or copy in %VsInstallDirectory%\Common7\Packages\Debugger\Visualizers (all users)
-If you have multiple VS version installed, the version that matters is the one you are using the IDE/debugger
+If you have multiple VS versions installed, the version that matters is the one you are using the IDE/debugger
 of (not the compiling toolset). This is supported since Visual Studio 2012.
 
 More information at: https://docs.microsoft.com/en-us/visualstudio/debugger/just-my-code?view=vs-2019#BKMK_C___Just_My_Code

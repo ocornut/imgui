@@ -31,7 +31,7 @@ Dear ImGui uses a IM_NODEBUGSTEP macro to tag functions with __declspec(non_user
 or [[gnu::artificial]] to automatically tell debuggers to skip them.
 
 (*1) Assuming the new IM_NODEBUGSTEP macro works, using imgui.natstepfilter etc.
-may become unnecessary. Exact side effects on user experience yet to be clarified.
+may become unnecessary. Exact side effects on user experience are yet to be clarified.
 
 Additional references:
     https://maskray.me/blog/skipping-boring-functions-in-debuggers
