@@ -77,7 +77,9 @@ Other Changes:
 - Tables:
   - With `ImGuiTableFlags_SizingStretchProp`: fixed a division per zero in when
     initializing new columns. Was not very harmful but detectable by UBSan. (#9647)
-    (1st frame auto-size output for parent is still a bit wonky.)
+  - With `ImGuiTableFlags_SizingStretchProp`: improved initial auto-fit output
+    for non-resizable columns. Fixed oversized auto-resizing parent windows
+    caused by provisional weights columns. (#9647)
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)

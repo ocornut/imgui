@@ -3254,6 +3254,8 @@ struct IMGUI_API ImGuiTable
     bool                        IsActiveIdInTable;
     bool                        HasScrollbarYCurr;          // Whether ANY instance of this table had a vertical scrollbar during the current frame.
     bool                        HasScrollbarYPrev;          // Whether ANY instance of this table had a vertical scrollbar during the previous.
+    bool                        HasUnmeasuredStretchWidth;  // Per-layout state; could be moved to ImGuiTableTempData.
+    bool                        HasStretchWeightAuto;       // Includes fallback weights for unmeasured columns. Could be moved to ImGuiTableTempData.
     bool                        MemoryCompacted;
     bool                        HostSkipItems;              // Backup of InnerWindow->SkipItem at the end of BeginTable(), because we will overwrite InnerWindow->SkipItem on a per-column basis
 

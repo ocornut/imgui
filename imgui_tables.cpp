@@ -919,6 +919,7 @@ void ImGui::TableUpdateLayout(ImGuiTable* table)
     bool has_resizable = false;
     float stretch_sum_width_auto = 0.0f;
     float fixed_max_width_auto = 0.0f;
+    table->HasUnmeasuredStretchWidth = table->HasStretchWeightAuto = false;
     for (int order_n = 0; order_n < columns_count; order_n++)
     {
         const int column_n = table->DisplayOrderToIndex[order_n];
@@ -997,6 +998,7 @@ void ImGui::TableUpdateLayout(ImGuiTable* table)
         if (column->Flags & ImGuiTableColumnFlags_WidthStretch)
         {
             stretch_sum_width_auto += column->WidthAuto;
+            table->HasUnmeasuredStretchWidth |= (column->WidthAuto <= 0.0f);
             count_stretch++;
         }
         else
@@ -1058,12 +1060,13 @@ void ImGui::TableUpdateLayout(ImGuiTable* table)
             // Initialize stretch weight
             if (column->AutoFitQueue != 0x00 || column->StretchWeight < 0.0f || !column_is_resizable)
             {
-                if (column->InitStretchWeightOrWidth > 0.0f)
-                    column->StretchWeight = column->InitStretchWeightOrWidth;
-                else if (table_sizing_policy == ImGuiTableFlags_SizingStretchProp && stretch_sum_width_auto > 0.0f && column->WidthAuto > 0.0f) // FIXME-WIP #9647
-                    column->StretchWeight = (column->WidthAuto / stretch_sum_width_auto) * count_stretch;
-                else
-                    column->StretchWeight = 1.0f;
+                column->StretchWeight = (column->InitStretchWeightOrWidth > 0.0f) ? column->InitStretchWeightOrWidth : 1.0f;
+                if (table_sizing_policy == ImGuiTableFlags_SizingStretchProp && !(column->InitStretchWeightOrWidth > 0.0f))
+                {
+                    table->HasStretchWeightAuto = true;
+                    if (stretch_sum_width_auto > 0.0f && column->WidthAuto > 0.0f) // #9647
+                        column->StretchWeight = (column->WidthAuto / stretch_sum_width_auto) * count_stretch;
+                }
             }
 
             stretch_sum_weights += column->StretchWeight;
@@ -1550,6 +1553,10 @@ void    ImGui::EndTable()
         TableMergeDrawChannels(table);
     splitter->Merge(inner_window->DrawList);
 
+    // Keep measuring all contents, but defer ratio-based expansion while automatic weights are provisional.
+    // This also defers explicit weight constraints in mixed explicit/automatic tables for this layout.
+    const bool skip_stretch_weight_constraints = (flags & ImGuiTableFlags_SizingMask_) == ImGuiTableFlags_SizingStretchProp && table->HasUnmeasuredStretchWidth && table->HasStretchWeightAuto;
+
     // Update ColumnsAutoFitWidth to get us ahead for host using our size to auto-resize without waiting for next BeginTable()
     float auto_fit_width_for_fixed = 0.0f;
     float auto_fit_width_for_stretched = 0.0f; // Sum of all stretched columns
@@ -1563,7 +1570,7 @@ void    ImGui::EndTable()
                 auto_fit_width_for_fixed += column_width_request;
             else
                 auto_fit_width_for_stretched += column_width_request;
-            if ((column->Flags & ImGuiTableColumnFlags_WidthStretch) && (column->Flags & ImGuiTableColumnFlags_NoResize) != 0)
+            if ((column->Flags & ImGuiTableColumnFlags_WidthStretch) && (column->Flags & ImGuiTableColumnFlags_NoResize) && !skip_stretch_weight_constraints)
             {
                 const float auto_fit_width_for_this_column_to_be_fully_visible = column_width_request / (column->StretchWeight / table->ColumnsStretchSumWeights);
                 auto_fit_width_for_stretched_min = ImMax(auto_fit_width_for_stretched_min, auto_fit_width_for_this_column_to_be_fully_visible);
