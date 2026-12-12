@@ -18,6 +18,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Metal: Added support for multiple windows via the ImGuiPlatformIO interface.
+//  2026-12-09: [Docking] Draw a new viewport in the main viewport until macOS shows its window, so a torn-off window isn't missing for a few frames. (#9549)
 //  2026-11-05: [Docking] Present secondary viewport windows without vsync by default, matching other backends. Added ImGui_ImplMetal_SetDisplaySyncEnabled(). (#9501, #9608)
 //  2026-10-06: Added support for render passes with multiple color attachments: we render to the first one and leave the others untouched. (#9574)
 //  2026-09-07: Round framebuffer dimensions to the nearest integer instead of truncating them. (#9538, 9515, #8628)
@@ -59,6 +60,9 @@ static void ImGui_ImplMetal_InitMultiViewportSupport();
 static void ImGui_ImplMetal_ShutdownMultiViewportSupport();
 static void ImGui_ImplMetal_CreateDeviceObjectsForPlatformWindows();
 static void ImGui_ImplMetal_InvalidateDeviceObjectsForPlatformWindows();
+#if TARGET_OS_OSX
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data);
+#endif
 
 #pragma mark - Support classes
 
@@ -214,6 +218,11 @@ static void ImGui_ImplMetal_DrawCallback_SetSamplerNearest(const ImDrawList*, co
 // Metal Render function.
 void ImGui_ImplMetal_RenderDrawData(ImDrawData* draw_data, id<MTLCommandBuffer> commandBuffer, id<MTLRenderCommandEncoder> commandEncoder)
 {
+#if TARGET_OS_OSX
+    ImDrawData draw_data_with_appearing_viewports;
+    if (ImGui_ImplMetal_AddAppearingViewports(draw_data, &draw_data_with_appearing_viewports))
+        draw_data = &draw_data_with_appearing_viewports;
+#endif
     ImGui_ImplMetal_Data* bd = ImGui_ImplMetal_GetBackendData();
     MetalContext* ctx = bd->SharedMetalContext;
 
@@ -502,6 +511,8 @@ struct ImGuiViewportDataMetal
     MTLRenderPassDescriptor*    RenderPassDescriptor;
     void*                       Handle = nullptr;
     bool                        FirstFrame = true;
+    bool                        PendingResizePresent = false;
+    int                         AppearingFrames = 4;    // Frames left to also draw it in the main viewport, until macOS shows its window
 };
 
 void ImGui_ImplMetal_SetDisplaySyncEnabled(bool enabled)
@@ -564,6 +575,7 @@ static void ImGui_ImplMetal_SetWindowSize(ImGuiViewport* viewport, ImVec2 size)
 #else
     data->MetalLayer.drawableSize = MakeScaledSize(CGSizeMake(size.x, size.y), data->MetalLayer.contentsScale);
 #endif
+    data->PendingResizePresent = true;
 }
 
 static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
@@ -592,6 +604,11 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     CGSize want_size = MakeScaledSize(window.contentView.bounds.size, fb_scale);
     if (!CGSizeEqualToSize(data->MetalLayer.drawableSize, want_size))
         data->MetalLayer.drawableSize = want_size;
+    // Present in a transaction on frames the window is resized, so the content follows its new size (async otherwise,
+    // to not stall). Safe here: secondary viewports render inside the main frame's transaction, which commits each frame.
+    bool resizing = data->PendingResizePresent;
+    data->PendingResizePresent = false;
+    data->MetalLayer.presentsWithTransaction = resizing;
 #else
     IM_UNUSED(bd);
 #endif
@@ -611,9 +628,52 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     ImGui_ImplMetal_RenderDrawData(viewport->DrawData, commandBuffer, renderEncoder);
     [renderEncoder endEncoding];
 
-    [commandBuffer presentDrawable:drawable];
-    [commandBuffer commit];
+    // In a transaction, present the drawable directly once the command buffer is scheduled: presentDrawable:
+    // presents from a completion handler, outside of the transaction.
+    if (data->MetalLayer.presentsWithTransaction)
+    {
+        [commandBuffer commit];
+        [commandBuffer waitUntilScheduled];
+        [drawable present];
+    }
+    else
+    {
+        [commandBuffer presentDrawable:drawable];
+        [commandBuffer commit];
+    }
 }
+
+#if TARGET_OS_OSX
+// macOS shows a new window 2-3 frames after it is made: until then, also draw the viewport in the main viewport,
+// at the same desktop coordinates, so a torn-off window doesn't go missing. Capped for a window made behind another app.
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data)
+{
+    if (draw_data->OwnerViewport != ImGui::GetMainViewport() || !(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable))
+        return false;
+    ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
+    bool added = false;
+    for (int i = 1; i < platform_io.Viewports.Size; i++)
+    {
+        ImGuiViewport* viewport = platform_io.Viewports[i];
+        if (ImGuiViewportDataMetal* data = (ImGuiViewportDataMetal*)viewport->RendererUserData) // No data: its window is made after this, in UpdatePlatformWindows()
+        {
+            if (data->AppearingFrames > 0 && (((__bridge NSWindow*)data->Handle).occlusionState & NSWindowOcclusionStateVisible))
+                data->AppearingFrames = 0;
+            if (data->AppearingFrames == 0)
+                continue;
+            data->AppearingFrames--;
+        }
+        if (viewport->DrawData == nullptr)
+            continue;
+        if (!added)
+            *out_draw_data = *draw_data;
+        added = true;
+        for (ImDrawList* draw_list : viewport->DrawData->CmdLists)
+            out_draw_data->AddDrawList(draw_list);
+    }
+    return added;
+}
+#endif
 
 static void ImGui_ImplMetal_InitMultiViewportSupport()
 {

@@ -222,6 +222,12 @@ Other Changes:
   - Renamed various helper batch files from `build_win32.bat` to `build_win.bat`
     to reflect that they can also build X64 or ARM64, given the right environment.
     Made the script detect the environment when needed (e.g. to specify library path).
+  - Apple+Metal4: fixed frames in flight: the index passed to `ImGui_ImplMetal4_NewFrame()`
+    was always 0 and the single command allocator was reset without waiting for the GPU.
+    Now rotates slots, uses one allocator per slot and waits for the slot's previous frame. (#9549) [@ahmidou]
+  - Apple+Metal, Apple+Metal4: replaced MTKView with a CAMetalLayer-backed view redrawn by a display link,
+    fixing contents stuttering while resizing the window. Renders at the display refresh
+    rate instead of MTKView's default 60 FPS. Closing the main window quits. (#9549) [@ahmidou]
 - Backends:
   - DirectX9: pre-transforming vertices and using `D3DFVF_XYZRHW` vertex format, largely
     increasing performances when in `D3DCREATE_SOFTWARE_VERTEXPROCESSING` mode. (#9628)
@@ -238,6 +244,9 @@ Other Changes:
     before the GPU had processed them. (#9622, #9625) [@lailoken]
   - Metal4: remove the residency set from the command queue on shutdown to avoid
     hitting Metal's residency set limit when reinitializing on the same queue.
+  - Metal4: add the render target texture passed to `ImGui_ImplMetal4_NewFrame()` to the
+    residency set (needed when the render pass is not created by MTKView), evicting drawables
+    unused for a few frames so it doesn't grow during a live resize. (#9549) [@ahmidou]
   - Vulkan: don't transition swapchain images from `VK_IMAGE_LAYOUT_UNDEFINED` to
     `VK_IMAGE_LAYOUT_PRESENT_SRC_KHR` on window creation, prevent validation errors in
     examples and multi-viewport support. (#9553, #9496, #9152) [@sarpsenturk, @LewisJustin]
@@ -263,6 +272,14 @@ Docking+Viewports Branch:
     - make secondary viewport drawable resources resident before rendering.
     - fixed `ImGui_ImplMetal4_NewFrame()` waiting forever when using more than one frame
       in flight, once a secondary viewport has been rendered. (#9621, #9624) [@lailoken]
+  - Metal, Metal4: present secondary viewports in a transaction on the frame they are resized,
+    so their contents don't lag behind the window frame. (#9549) [@ahmidou]
+  - Metal, Metal4: fixed a torn-off viewport window missing for a few frames: until macOS shows
+    its new window, the viewport is also drawn in the main viewport. (#9549) [@ahmidou]
+  - OSX: disabled the window appear animation when creating secondary viewport windows. (#9549) [@ahmidou]
+  - OSX: fixed a torn-off viewport window disappearing for one frame after its creation. (#9549) [@ahmidou]
+  - OSX: secondary viewport windows stay above the main window while the application is active,
+    and are occluded with it by other applications when inactive. (#9549) [@ahmidou]
 
 -----------------------------------------------------------------------
  VERSION 1.93.0 (Released 2026-10-14)
