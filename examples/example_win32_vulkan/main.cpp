@@ -53,7 +53,13 @@ static bool                     g_SwapChainRebuild = false;
 // While the user drags a window edge, Windows runs a modal size loop and our main loop stops. We therefore draw frames
 // from WM_WINDOWPOSCHANGED, i.e. after the new window rect has been applied (drawing earlier, e.g. from WM_NCCALCSIZE
 // or WM_SIZING, makes the content jitter by one drag step depending on DWM timing).
-static HWND                     g_hWnd = nullptr;
+// The Vulkan surface lives on a child window that is kept at least monitor-sized and is clipped by the top-level window.
+// A resize then never recreates the swapchain (vkDeviceWaitIdle + recreate is often slower than one refresh), DWM never
+// stretches an old image to a new size, and the content stays anchored at the top-left of the client area.
+// ImGui itself runs on the top-level window, so io.DisplaySize is the visible client size, and
+// ImGui_ImplVulkan_RenderDrawData() sets viewport/scissor from it.
+static HWND                     g_hWnd = nullptr;           // Top-level window: input, io.DisplaySize
+static HWND                     g_hWndRender = nullptr;     // Child window: Vulkan surface, >= monitor size
 static bool                     g_AppReady = false;         // ImGui + backends initialized, frames may be drawn
 static bool                     g_InFrame = false;
 static bool                     g_InSizeMove = false;       // Between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE
@@ -358,13 +364,35 @@ static void FramePresent(ImGui_ImplVulkanH_Window* wd)
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->SemaphoreCount; // Now we can use the next set of semaphores
 }
 
+static int MaxInt(int a, int b) { return a > b ? a : b; }
+
+// Keep the render child at least as large as the monitor and the top-level client area. It only ever grows,
+// e.g. when the window moves to a larger monitor, so normal resizing never touches the swapchain.
+static void GrowRenderWindow(int client_width, int client_height)
+{
+    int w = client_width, h = client_height;
+    MONITORINFO mi = { sizeof(mi) };
+    if (::GetMonitorInfoW(::MonitorFromWindow(g_hWnd, MONITOR_DEFAULTTONEAREST), &mi))
+    {
+        w = MaxInt(w, (int)(mi.rcMonitor.right - mi.rcMonitor.left));
+        h = MaxInt(h, (int)(mi.rcMonitor.bottom - mi.rcMonitor.top));
+    }
+    RECT cur;
+    ::GetClientRect(g_hWndRender, &cur);
+    if (w > cur.right || h > cur.bottom)
+    {
+        ::SetWindowPos(g_hWndRender, nullptr, 0, 0, MaxInt(w, (int)cur.right), MaxInt(h, (int)cur.bottom), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOREDRAW);
+        g_SwapChainRebuild = true;
+    }
+}
+
 static void RebuildSwapChainIfNeeded()
 {
-    RECT rc;
-    ::GetClientRect(g_hWnd, &rc);
-    if (rc.right <= 0 || rc.bottom <= 0)
+    if (!g_SwapChainRebuild)
         return;
-    if (!g_SwapChainRebuild && g_MainWindowData.Width == (int)rc.right && g_MainWindowData.Height == (int)rc.bottom)
+    RECT rc;
+    ::GetClientRect(g_hWndRender, &rc);
+    if (rc.right <= 0 || rc.bottom <= 0)
         return;
     ImGui_ImplVulkan_SetMinImageCount(g_MinImageCount);
     ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, &g_MainWindowData, g_QueueFamily, g_Allocator, (int)rc.right, (int)rc.bottom, g_MinImageCount, 0);
@@ -457,6 +485,7 @@ static void MainLoopStep()
 }
 
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+LRESULT WINAPI RenderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 // Main code
 int main(int, char**)
@@ -468,8 +497,20 @@ int main(int, char**)
     // Create application window
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"ImGui Example", nullptr };
     ::RegisterClassExW(&wc);
-    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"Dear ImGui Win32+Vulkan Example", WS_OVERLAPPEDWINDOW, 100, 100, (int)(1280 * main_scale), (int)(800 * main_scale), nullptr, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"Dear ImGui Win32+Vulkan Example", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 100, 100, (int)(1280 * main_scale), (int)(800 * main_scale), nullptr, nullptr, wc.hInstance, nullptr);
     g_hWnd = hwnd;
+
+    // Create the render child that holds the Vulkan surface (see "Live resize" at the top of this file).
+    // It is disabled and transparent to hit-testing, so all mouse and keyboard input goes to the top-level window.
+    WNDCLASSEXW wc_render = { sizeof(wc_render), 0, RenderWndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, ::LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr, L"ImGui Example Render", nullptr };
+    ::RegisterClassExW(&wc_render);
+    g_hWndRender = ::CreateWindowW(wc_render.lpszClassName, L"", WS_CHILD | WS_VISIBLE | WS_DISABLED | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, nullptr, wc.hInstance, nullptr);
+    {
+        RECT rc;
+        ::GetClientRect(hwnd, &rc);
+        GrowRenderWindow(rc.right, rc.bottom);
+        g_SwapChainRebuild = false;
+    }
 
     ImVector<const char*> extensions;
     extensions.push_back("VK_KHR_surface");
@@ -481,7 +522,7 @@ int main(int, char**)
     VkResult err;
     VkWin32SurfaceCreateInfoKHR createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
-    createInfo.hwnd = hwnd;
+    createInfo.hwnd = g_hWndRender;
     createInfo.hinstance = ::GetModuleHandle(nullptr);
     if (vkCreateWin32SurfaceKHR(g_Instance, &createInfo, nullptr, &surface) != VK_SUCCESS)
     {
@@ -493,7 +534,7 @@ int main(int, char**)
     ImGui_ImplVulkanH_Window* wd = &g_MainWindowData;
     {
         RECT rc;
-        ::GetClientRect(hwnd, &rc);
+        ::GetClientRect(g_hWndRender, &rc);
         SetupVulkanWindow(wd, surface, (int)rc.right, (int)rc.bottom);
     }
     ::ShowWindow(hwnd, SW_SHOWDEFAULT);
@@ -588,6 +629,7 @@ int main(int, char**)
     CleanupVulkan();
 
     ::DestroyWindow(hwnd);
+    ::UnregisterClassW(wc_render.lpszClassName, wc_render.hInstance);
     ::UnregisterClassW(wc.lpszClassName, wc.hInstance);
 
     return 0;
@@ -627,6 +669,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         ::GetClientRect(hWnd, &rc);
         if (g_AppReady && !::IsIconic(hWnd) && rc.right > 0 && rc.bottom > 0)
         {
+            GrowRenderWindow(rc.right, rc.bottom); // No-op unless the window outgrew the render child (e.g. larger monitor)
             if (rc.right != g_LastFrameWidth || rc.bottom != g_LastFrameHeight)
             {
                 MainLoopStep();
@@ -648,6 +691,20 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_DESTROY:
         ::PostQuitMessage(0);
         return 0;
+    }
+    return ::DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+// Render child: only paints the clear color into areas our frames have not reached yet. Input goes to the parent.
+LRESULT WINAPI RenderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg)
+    {
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_ERASEBKGND:
+        EraseWithClearColor(hWnd, (HDC)wParam);
+        return 1;
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
 }
