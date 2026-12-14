@@ -41,146 +41,11 @@
 static VkDebugReportCallbackEXT g_DebugReport = VK_NULL_HANDLE;
 #endif
 
-static void check_vk_result(VkResult err);
-
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-
-// Config for example app
+static const uint32_t APP_HEAP_API_VERSION = VK_API_VERSION_1_1;
 static const int APP_RESOURCE_HEAP_SIZE = 64;
 static const int APP_SAMPLER_HEAP_SIZE = 64;
-
-// Explicitly loaded VK_EXT_descriptor_heap entry points.
-// Stored as members so names can match the Vulkan entry points without colliding with prototypes.
-struct DescriptorHeapFunctions
-{
-    PFN_vkWriteResourceDescriptorsEXT vkWriteResourceDescriptorsEXT = nullptr;
-    PFN_vkCmdBindResourceHeapEXT      vkCmdBindResourceHeapEXT = nullptr;
-    PFN_vkCmdBindSamplerHeapEXT       vkCmdBindSamplerHeapEXT = nullptr;
-    PFN_vkWriteSamplerDescriptorsEXT  vkWriteSamplerDescriptorsEXT = nullptr;
-    PFN_vkGetBufferDeviceAddress      vkGetBufferDeviceAddress = nullptr;
-
-    void Load(VkDevice device)
-    {
-        vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(vkGetDeviceProcAddr(device, "vkWriteResourceDescriptorsEXT"));
-        vkCmdBindResourceHeapEXT = reinterpret_cast<PFN_vkCmdBindResourceHeapEXT>(vkGetDeviceProcAddr(device, "vkCmdBindResourceHeapEXT"));
-        vkCmdBindSamplerHeapEXT = reinterpret_cast<PFN_vkCmdBindSamplerHeapEXT>(vkGetDeviceProcAddr(device, "vkCmdBindSamplerHeapEXT"));
-        vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(vkGetDeviceProcAddr(device, "vkWriteSamplerDescriptorsEXT"));
-        vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(vkGetDeviceProcAddr(device, "vkGetBufferDeviceAddress"));
-        if (vkGetBufferDeviceAddress == nullptr)
-            vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(vkGetDeviceProcAddr(device, "vkGetBufferDeviceAddressKHR"));
-        IM_ASSERT(vkWriteResourceDescriptorsEXT && vkCmdBindResourceHeapEXT && vkCmdBindSamplerHeapEXT && vkWriteSamplerDescriptorsEXT && vkGetBufferDeviceAddress);
-    }
-};
-static DescriptorHeapFunctions g_DescHeapFns;
-
-// Simple free-list allocator modeled after example_win32_directx12
-struct ExampleDescriptorHeapAllocator
-{
-    VkBuffer            Buffer = VK_NULL_HANDLE;
-    VkDeviceMemory      Memory = VK_NULL_HANDLE;
-    void*               Mapped = nullptr;
-    VkBindHeapInfoEXT   BindInfo = {};
-    VkDeviceSize        Stride = 0;
-    int                 Capacity = 0;
-    ImVector<int>       FreeIndices;
-
-    void Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
-    {
-        IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty() && capacity > 0);
-
-        Capacity = capacity;
-        Stride = descriptor_size;
-
-        VkDeviceSize descriptors_bytes = descriptor_size * (VkDeviceSize)capacity;
-        VkDeviceSize total_size = descriptors_bytes + reserved_range;
-        VkDeviceSize buffer_size_aligned = (total_size + alignment - 1) & ~(alignment - 1);
-
-        VkBufferCreateInfo buffer_info = {};
-        buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        buffer_info.size = buffer_size_aligned;
-        buffer_info.usage = VK_BUFFER_USAGE_DESCRIPTOR_HEAP_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-        buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        VkResult err = vkCreateBuffer(device, &buffer_info, allocator, &Buffer);
-        check_vk_result(err);
-
-        VkMemoryRequirements mem_req;
-        vkGetBufferMemoryRequirements(device, Buffer, &mem_req);
-
-        VkPhysicalDeviceMemoryProperties mem_props;
-        vkGetPhysicalDeviceMemoryProperties(physical_device, &mem_props);
-        const VkMemoryPropertyFlags required_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-        uint32_t mem_index = (uint32_t)-1;
-        for (uint32_t i = 0; i < mem_props.memoryTypeCount; i++)
-        {
-            if ((mem_req.memoryTypeBits & (1u << i)) == 0)
-                continue;
-            if ((mem_props.memoryTypes[i].propertyFlags & required_flags) == required_flags)
-            {
-                mem_index = i;
-                break;
-            }
-        }
-        IM_ASSERT(mem_index != (uint32_t)-1 && "No HOST_VISIBLE|HOST_COHERENT memory type compatible with descriptor heap buffer");
-
-        VkMemoryAllocateFlagsInfo alloc_flags = {};
-        alloc_flags.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
-        alloc_flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
-        VkMemoryAllocateInfo alloc_info = {};
-        alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        alloc_info.pNext = &alloc_flags;
-        alloc_info.allocationSize = mem_req.size > buffer_size_aligned ? mem_req.size : buffer_size_aligned;
-        alloc_info.memoryTypeIndex = mem_index;
-        err = vkAllocateMemory(device, &alloc_info, allocator, &Memory);
-        check_vk_result(err);
-        err = vkMapMemory(device, Memory, 0, alloc_info.allocationSize, 0, &Mapped);
-        check_vk_result(err);
-        err = vkBindBufferMemory(device, Buffer, Memory, 0);
-        check_vk_result(err);
-
-        VkBufferDeviceAddressInfo addr_info = {};
-        addr_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
-        addr_info.buffer = Buffer;
-
-        BindInfo = {};
-        BindInfo.sType = VK_STRUCTURE_TYPE_BIND_HEAP_INFO_EXT;
-        BindInfo.heapRange.address = g_DescHeapFns.vkGetBufferDeviceAddress(device, &addr_info);
-        BindInfo.heapRange.size = total_size;
-        BindInfo.reservedRangeOffset = descriptors_bytes;
-        BindInfo.reservedRangeSize = reserved_range;
-
-        // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
-        FreeIndices.reserve(capacity);
-        for (int n = capacity - 1; n >= 0; n--)
-            if (n != (int)ImTextureID_Invalid)
-                FreeIndices.push_back(n);
-    }
-    void Destroy(VkDevice device, const VkAllocationCallbacks* allocator)
-    {
-        if (Buffer) { vkDestroyBuffer(device, Buffer, allocator); Buffer = VK_NULL_HANDLE; }
-        if (Memory) { vkFreeMemory(device, Memory, allocator); Memory = VK_NULL_HANDLE; }
-        Mapped = nullptr;
-        FreeIndices.clear();
-        Capacity = 0;
-        Stride = 0;
-        BindInfo = {};
-    }
-    int Alloc()
-    {
-        IM_ASSERT(FreeIndices.Size > 0);
-        int idx = FreeIndices.back();
-        FreeIndices.pop_back();
-        return idx;
-    }
-    void Free(int idx)
-    {
-        FreeIndices.push_back(idx);
-    }
-    VkHostAddressRangeEXT GetDescriptorAddressForIdx(int idx) const
-    {
-        return VkHostAddressRangeEXT{ (char*)Mapped + (VkDeviceSize)idx * Stride, (size_t)Stride };
-    }
-};
-#endif // IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+#endif
 
 // Data
 static VkAllocationCallbacks*   g_Allocator = nullptr;
@@ -195,11 +60,17 @@ static VkDescriptorPool         g_DescriptorPool = VK_NULL_HANDLE;
 static ImGui_ImplVulkanH_Window g_MainWindowData;
 static uint32_t                 g_MinImageCount = 2;
 static bool                     g_SwapChainRebuild = false;
+
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-static bool                     g_UsingDescriptorHeap = false;
-static ExampleDescriptorHeapAllocator g_ResourceHeapAlloc;
-static ExampleDescriptorHeapAllocator g_SamplerHeapAlloc;
-static ImGui_ImplVulkan_DescriptorHeapInfo g_DescriptorHeapInfo;
+static bool                                 g_UsingDescriptorHeap = false;
+static ImGui_ImplVulkanH_HeapAllocator      g_ResourceHeapAlloc;
+static ImGui_ImplVulkanH_HeapAllocator      g_SamplerHeapAlloc;
+// Explicitly loaded VK_EXT_descriptor_heap entry points (functions are not exported by most loaders)
+static PFN_vkWriteResourceDescriptorsEXT    f_vkWriteResourceDescriptorsEXT = nullptr;
+static PFN_vkCmdBindResourceHeapEXT         f_vkCmdBindResourceHeapEXT = nullptr;
+static PFN_vkCmdBindSamplerHeapEXT          f_vkCmdBindSamplerHeapEXT = nullptr;
+static PFN_vkWriteSamplerDescriptorsEXT     f_vkWriteSamplerDescriptorsEXT = nullptr;
+static void SetupVulkanDescriptorHeaps();
 #endif
 
 static void glfw_error_callback(int error, const char* description)
@@ -233,26 +104,21 @@ static bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properti
 }
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-static bool PhysicalDeviceHasExtension(VkPhysicalDevice physical_device, const char* extension)
-{
-    uint32_t properties_count = 0;
-    vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &properties_count, nullptr);
-    ImVector<VkExtensionProperties> properties;
-    properties.resize(properties_count);
-    vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &properties_count, properties.Data);
-    return IsExtensionAvailable(properties, extension);
-}
-
 // Extensions required by this example's VK_EXT_descriptor_heap path (Vulkan 1.1 instance → BDA is an extension).
 // Formal deps of VK_EXT_descriptor_heap: maintenance5 + (buffer_device_address | Vulkan 1.2).
 // shader_untyped_pointers is required by ImGui's default layout(descriptor_heap) shaders, not by the Vulkan extension itself.
 // See "About descriptor heap" in imgui_impl_vulkan.h.
 static bool PhysicalDeviceSupportsImGuiDescriptorHeap(VkPhysicalDevice physical_device)
 {
-    return PhysicalDeviceHasExtension(physical_device, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME)
-        && PhysicalDeviceHasExtension(physical_device, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)
-        && PhysicalDeviceHasExtension(physical_device, VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME)
-        && PhysicalDeviceHasExtension(physical_device, VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+    uint32_t properties_count = 0;
+    vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &properties_count, nullptr);
+    ImVector<VkExtensionProperties> properties;
+    properties.resize(properties_count);
+    vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &properties_count, properties.Data);
+    return IsExtensionAvailable(properties, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME)
+        && IsExtensionAvailable(properties, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)
+        && IsExtensionAvailable(properties, VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME)
+        && IsExtensionAvailable(properties, VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
 }
 #endif // IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 
@@ -298,10 +164,12 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         // Create Vulkan Instance
         create_info.enabledExtensionCount = (uint32_t)instance_extensions.Size;
         create_info.ppEnabledExtensionNames = instance_extensions.Data;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
         VkApplicationInfo app_info = {};
         app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-        app_info.apiVersion = VK_API_VERSION_1_1;
+        app_info.apiVersion = APP_HEAP_API_VERSION;
         create_info.pApplicationInfo = &app_info;
+#endif
         err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
         check_vk_result(err);
 #ifdef IMGUI_IMPL_VULKAN_USE_VOLK
@@ -440,50 +308,7 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
-    {
-        g_DescHeapFns.Load(g_Device);
-
-        VkPhysicalDeviceDescriptorHeapPropertiesEXT heap_properties = {};
-        heap_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT;
-        VkPhysicalDeviceProperties2 properties2 = {};
-        properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-        properties2.pNext = &heap_properties;
-        vkGetPhysicalDeviceProperties2(g_PhysicalDevice, &properties2);
-
-        g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, heap_properties.resourceHeapAlignment,
-            heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
-        g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerHeapAlignment,
-            heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
-
-        // Allocating descriptors is up to the application (like DX12 SrvDescriptorAllocFn/FreeFn).
-        // ImTextureID = heap index from RegisterImageFn(); index 0 is reserved (ImTextureID_Invalid).
-        g_DescriptorHeapInfo = {};
-        g_DescriptorHeapInfo.UserData = nullptr;
-        g_DescriptorHeapInfo.RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
-        {
-            int idx = g_ResourceHeapAlloc.Alloc();
-            VkImageDescriptorInfoEXT image = {};
-            image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
-            image.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            image.pView = ci;
-            VkResourceDescriptorInfoEXT resource = {};
-            resource.sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT;
-            resource.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            resource.data.pImage = &image;
-            VkHostAddressRangeEXT addr = g_ResourceHeapAlloc.GetDescriptorAddressForIdx(idx);
-            check_vk_result(g_DescHeapFns.vkWriteResourceDescriptorsEXT(g_Device, 1, &resource, &addr));
-            return (uint32_t)idx;
-        };
-        g_DescriptorHeapInfo.UnregisterImageFn = [](void*, uint32_t idx) { g_ResourceHeapAlloc.Free((int)idx); };
-        g_DescriptorHeapInfo.RegisterSamplerFn = [](void*, const VkSamplerCreateInfo* ci)
-        {
-            int idx = g_SamplerHeapAlloc.Alloc();
-            VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.GetDescriptorAddressForIdx(idx);
-            check_vk_result(g_DescHeapFns.vkWriteSamplerDescriptorsEXT(g_Device, 1, ci, &addr));
-            return (uint32_t)idx;
-        };
-        g_DescriptorHeapInfo.UnregisterSamplerFn = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
-    }
+        SetupVulkanDescriptorHeaps();
     else
 #endif
     {
@@ -506,6 +331,67 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
         check_vk_result(err);
     }
 }
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+static void SetupVulkanDescriptorHeaps()
+{
+    // Load the backend's device functions before creating the descriptor heaps.
+    if (!ImGui_ImplVulkan_LoadFunctions(APP_HEAP_API_VERSION, g_Device, nullptr))
+    {
+        fprintf(stderr, "Failed to load Vulkan backend functions.\n");
+        exit(1);
+    }
+
+    f_vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(vkGetDeviceProcAddr(g_Device, "vkWriteResourceDescriptorsEXT"));
+    f_vkCmdBindResourceHeapEXT = reinterpret_cast<PFN_vkCmdBindResourceHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindResourceHeapEXT"));
+    f_vkCmdBindSamplerHeapEXT = reinterpret_cast<PFN_vkCmdBindSamplerHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindSamplerHeapEXT"));
+    f_vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(vkGetDeviceProcAddr(g_Device, "vkWriteSamplerDescriptorsEXT"));
+    IM_ASSERT(f_vkWriteResourceDescriptorsEXT && f_vkCmdBindResourceHeapEXT && f_vkCmdBindSamplerHeapEXT && f_vkWriteSamplerDescriptorsEXT);
+
+    VkPhysicalDeviceDescriptorHeapPropertiesEXT heap_properties = {};
+    heap_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT;
+    VkPhysicalDeviceProperties2 properties2 = {};
+    properties2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    properties2.pNext = &heap_properties;
+    vkGetPhysicalDeviceProperties2(g_PhysicalDevice, &properties2);
+
+    g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, heap_properties.resourceHeapAlignment,
+        heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
+    g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerHeapAlignment,
+        heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
+}
+
+// Allocating descriptors is up to the application (like DX12's SrvDescriptorAllocFn/FreeFn)
+// ImTextureID = heap index from RegisterImageFn(); index 0 is reserved (ImTextureID_Invalid).
+static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapInfo* out)
+{
+    out->UserData = nullptr;
+    out->RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
+    {
+        int idx = g_ResourceHeapAlloc.Alloc();
+        VkImageDescriptorInfoEXT image = {};
+        image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
+        image.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        image.pView = ci;
+        VkResourceDescriptorInfoEXT resource = {};
+        resource.sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT;
+        resource.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        resource.data.pImage = &image;
+        VkHostAddressRangeEXT addr = g_ResourceHeapAlloc.GetDescriptorAddressForIdx(idx);
+        check_vk_result(f_vkWriteResourceDescriptorsEXT(g_Device, 1, &resource, &addr));
+        return (uint32_t)idx;
+    };
+    out->UnregisterImageFn = [](void*, uint32_t idx) { g_ResourceHeapAlloc.Free((int)idx); };
+    out->RegisterSamplerFn = [](void*, const VkSamplerCreateInfo* ci)
+    {
+        int idx = g_SamplerHeapAlloc.Alloc();
+        VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.GetDescriptorAddressForIdx(idx);
+        check_vk_result(f_vkWriteSamplerDescriptorsEXT(g_Device, 1, ci, &addr));
+        return (uint32_t)idx;
+    };
+    out->UnregisterSamplerFn = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
+}
+#endif
 
 // All the ImGui_ImplVulkanH_XXX structures/functions are optional helpers used by the demo.
 // Your real engine/app may not use them.
@@ -614,8 +500,8 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
-        g_DescHeapFns.vkCmdBindResourceHeapEXT(fd->CommandBuffer, &g_ResourceHeapAlloc.BindInfo);
-        g_DescHeapFns.vkCmdBindSamplerHeapEXT(fd->CommandBuffer, &g_SamplerHeapAlloc.BindInfo);
+        f_vkCmdBindResourceHeapEXT(fd->CommandBuffer, &g_ResourceHeapAlloc.BindInfo);
+        f_vkCmdBindSamplerHeapEXT(fd->CommandBuffer, &g_SamplerHeapAlloc.BindInfo);
     }
 #endif
 
@@ -770,8 +656,9 @@ int main(int argc, char** argv)
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
+        init_info.ApiVersion = APP_HEAP_API_VERSION;
         init_info.UseDescriptorHeap = true;
-        init_info.DescriptorHeapInfo = g_DescriptorHeapInfo;
+        SetupVulkanDescriptorHeapsHandlers(&init_info.DescriptorHeapInfo);
     }
 #endif
     ImGui_ImplVulkan_Init(&init_info);
