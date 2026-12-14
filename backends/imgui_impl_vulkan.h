@@ -157,17 +157,20 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_UpdateTexture(ImTextureData* te
 // Register a texture (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkImageView image_view, VkImageLayout image_layout);
 IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set);
-
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
 #endif
 
-// (Optional) Load Vulkan functions with a custom function loader
-// Required with IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES (except Volk). Resolve both instance and device functions.
-// With Vulkan prototypes or Volk, Init() uses vkGetDeviceProcAddr() for dynamic rendering unless you supply the functions here.
+// (Optional) Load Vulkan functions before Init().
+// With Vulkan prototypes or Volk, LoadFunctions(api_version, device, nullptr) uses vkGetDeviceProcAddr().
+// With IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES (except Volk), you must supply a loader_func that resolves
+// both instance and device functions. With a custom loader, device may be VK_NULL_HANDLE before device creation.
 // Init() copies the last loaded function table into the current context. If you use LoadFunctions(), call it again before
 // using helpers or calling Init() for a different VkDevice. Switching between initialized contexts requires no reload.
-IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
+IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
+#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+inline bool                     ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char*, void*), void* user_data = nullptr) { return ImGui_ImplVulkan_LoadFunctions(api_version, VK_NULL_HANDLE, loader_func, user_data); }
+#endif
 
 // [BETA] Selected render state data shared with callbacks.
 // This is temporarily stored in GetPlatformIO().Renderer_RenderState during the ImGui_ImplVulkan_RenderDrawData() call.

@@ -395,7 +395,8 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
  When you are not sure about an old symbol or function name, try using the Search/Find function of your IDE to look for comments or references in all imgui files.
  You can read releases logs https://github.com/ocornut/imgui/releases for more details.
 
-   2026/10/15 (1.93.1) - commented out legacy names/functions which were obsoleted from 1.90.7 (May 2024) to 1.91.1 (Sept 2024):
+ - 2026/12/14 (1.93.2) - Backends: Vulkan: added vkDevice parameter to ImGui_ImplVulkan_LoadFunctions().
+ - 2026/10/15 (1.93.1) - commented out legacy names/functions which were obsoleted from 1.90.7 (May 2024) to 1.91.1 (Sept 2024):
                           - `ImGuiMod_Shortcut`                  --> `ImGuiMod_Ctrl` (since 1.90.7 it maps to Cmd on macOS)
                           - `ImGuiCol_TabActive`                 --> `ImGuiCol_TabSelected`
                           - `ImGuiCol_TabUnfocused`              --> `ImGuiCol_TabDimmed`
@@ -408,7 +409,7 @@ IMPLEMENTING SUPPORT for ImGuiBackendFlags_RendererHasTextures:
                           - `io.GetClipboardTextFn`              --> `platform_io.Platform_GetClipboardTextFn`
                           - `io.SetClipboardTextFn`              --> `platform_io.Platform_SetClipboardTextFn`
                           - `io.ClipboardUserData`               --> `platform_io.Platform_ClipboardUserData`
-   2026/10/07 (1.93.0) - large cleanup/refactor of ImDrawList. many issues and inconsistencies fixed! (#9504)
+ - 2026/10/07 (1.93.0) - large cleanup/refactor of ImDrawList. many issues and inconsistencies fixed! (#9504)
                          BELOW IS A SIMPLIFIED/SHORTENED RECAP OF CHANGES. READ CHANGELOG AND LINKS ABOVE FOR MORE DETAILS!
                          useful links:
                           - ImDrawList 1.92.9 <> 1.93 Interactive Testbed: https://www.dearimgui.com/docs/drawlist_v193 (<-- you can download this locally)

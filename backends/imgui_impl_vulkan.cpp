@@ -27,6 +27,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
 //  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
 //  2026-11-10: Don't transition swapchain images from VK_IMAGE_LAYOUT_UNDEFINED to VK_IMAGE_LAYOUT_PRESENT_SRC_KHR` on window creation, prevent validation errors in examples and multi-viewport support. (#9553, #9496)
 //  2026-10-06: Added support for dynamic rendering with multiple color attachments (PipelineRenderingCreateInfo.colorAttachmentCount > 1): we render to the first one and leave the others untouched. (#9574)
@@ -238,6 +239,8 @@ static bool g_FunctionsLoaded = true;
 
 struct ImGui_ImplVulkan_Functions
 {
+    VkDevice                    Device; // VK_NULL_HANDLE if loaded before device creation.
+
 // Define function pointers
 #ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 #define IMGUI_VULKAN_FUNC_DEF(func) PFN_##func pfn_##func;
@@ -1333,6 +1336,13 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
     if (bd->DescriptorPool)       { vkDestroyDescriptorPool(v->Device, bd->DescriptorPool, v->Allocator); bd->DescriptorPool = VK_NULL_HANDLE; }
 }
 
+#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
+static PFN_vkVoidFunction ImGui_ImplVulkan_GetDeviceProcAddr(const char* function_name, void* user_data)
+{
+    return vkGetDeviceProcAddr((VkDevice)user_data, function_name);
+}
+#endif
+
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
 static void ImGui_ImplVulkan_LoadDynamicRenderingFunctions(ImGui_ImplVulkan_Functions& functions, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)
 {
@@ -1358,13 +1368,21 @@ static uint32_t ImGui_ImplVulkan_GetDefaultApiVersion()
 #endif
 }
 
-bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)
+bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)
 {
-    // Load function pointers
-    // You can use the default Vulkan loader using:
-    //      ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, [](const char* function_name, void*) { return vkGetInstanceProcAddr(your_vk_instance, function_name); });
+    // With a custom loader you can load functions before creating the device, e.g.:
+    //   ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, VK_NULL_HANDLE, [](const char* function_name, void*) { return vkGetInstanceProcAddr(your_vk_instance, function_name); });
     // But this would be roughly equivalent to not setting VK_NO_PROTOTYPES.
-    IM_ASSERT(loader_func != NULL);
+#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
+    if (loader_func == nullptr && device != VK_NULL_HANDLE)
+    {
+        loader_func = ImGui_ImplVulkan_GetDeviceProcAddr;
+        user_data = (void*)device;
+    }
+#endif
+    IM_ASSERT(loader_func != nullptr);
+    if (loader_func == nullptr)
+        return false;
     if (api_version == 0)
         api_version = ImGui_ImplVulkan_GetDefaultApiVersion();
 
@@ -1383,6 +1401,7 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(
     IM_UNUSED(user_data);
 #endif
 
+    ImGuiImplVulkanFuncs.Device = device;
     g_FunctionsLoaded = true;
     return true;
 }
@@ -1390,6 +1409,7 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(
 bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 {
     IM_ASSERT(g_FunctionsLoaded && "Need to call ImGui_ImplVulkan_LoadFunctions() if IMGUI_IMPL_VULKAN_NO_PROTOTYPES or VK_NO_PROTOTYPES are set!");
+    IM_ASSERT((ImGuiImplVulkanFuncs.Device == VK_NULL_HANDLE || ImGuiImplVulkanFuncs.Device == info->Device) && "Call ImGui_ImplVulkan_LoadFunctions() again when switching devices!");
 
     if (info->ApiVersion == 0)
         info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
@@ -1430,7 +1450,7 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
 #ifndef IMGUI_IMPL_VULKAN_USE_LOADER
     if (info->UseDynamicRendering && (bd->Functions.pfn_vkCmdBeginRenderingKHR == nullptr || bd->Functions.pfn_vkCmdEndRenderingKHR == nullptr))
-        ImGui_ImplVulkan_LoadDynamicRenderingFunctions(bd->Functions, [](const char* function_name, void* user_data) { return vkGetDeviceProcAddr((VkDevice)user_data, function_name); }, (void*)info->Device);
+        ImGui_ImplVulkan_LoadDynamicRenderingFunctions(bd->Functions, ImGui_ImplVulkan_GetDeviceProcAddr, (void*)info->Device);
 #endif
     if (info->UseDynamicRendering)
         IM_ASSERT(bd->Functions.pfn_vkCmdBeginRenderingKHR != nullptr && bd->Functions.pfn_vkCmdEndRenderingKHR != nullptr);
