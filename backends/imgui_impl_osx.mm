@@ -1160,10 +1160,6 @@ static void ImGui_ImplOSX_ShutdownMultiViewportSupport()
         bd->Monitor = nullptr;
     }
 
-    ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    ImGui_ImplOSX_ViewportData* vd = (ImGui_ImplOSX_ViewportData*)main_viewport->PlatformUserData;
-    IM_DELETE(vd);
-    main_viewport->PlatformUserData = nullptr;
     ImGui::DestroyPlatformWindows();
 }
 
