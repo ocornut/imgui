@@ -27,6 +27,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
 //  2026-11-10: Don't transition swapchain images from VK_IMAGE_LAYOUT_UNDEFINED to VK_IMAGE_LAYOUT_PRESENT_SRC_KHR` on window creation, prevent validation errors in examples and multi-viewport support. (#9553, #9496)
 //  2026-10-06: Added support for dynamic rendering with multiple color attachments (PipelineRenderingCreateInfo.colorAttachmentCount > 1): we render to the first one and leave the others untouched. (#9574)
 //  2026-09-07: Round framebuffer dimensions to the nearest integer instead of truncating them. (#9538, 9515, #8628)
@@ -233,18 +234,28 @@ static bool g_FunctionsLoaded = true;
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkUnmapMemory) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkUpdateDescriptorSets) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkWaitForFences)
+#endif // IMGUI_IMPL_VULKAN_USE_LOADER
 
 struct ImGui_ImplVulkan_Functions
 {
 // Define function pointers
+#ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 #define IMGUI_VULKAN_FUNC_DEF(func) PFN_##func pfn_##func;
 IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
 #undef IMGUI_VULKAN_FUNC_DEF
+#endif
+
+    // Extra functions loaded manually even if user is not using a custom loader.
+#ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
+    PFN_vkCmdBeginRenderingKHR  pfn_vkCmdBeginRenderingKHR;
+    PFN_vkCmdEndRenderingKHR    pfn_vkCmdEndRenderingKHR;
+#endif
 };
 
 // Globally available function pointers used for initialization of the backend data
 static ImGui_ImplVulkan_Functions   ImGuiImplVulkanFuncs;
 
+#ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 // Multi Vulkan contexts support: wrap each Vulkan function pointer to properly dispatch it using the current backend data
 static ImGui_ImplVulkan_Functions&  ImGui_ImplVulkan_GetFunctions();
 #define IMGUI_VULKAN_FUNC_WRAPPER(func) \
@@ -257,11 +268,6 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_WRAPPER)
 #undef IMGUI_VULKAN_FUNC_WRAPPER
 
 #endif // IMGUI_IMPL_VULKAN_USE_LOADER
-
-#ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-static PFN_vkCmdBeginRenderingKHR   ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR;
-static PFN_vkCmdEndRenderingKHR     ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR;
-#endif
 
 // Reusable buffers used for rendering 1 current in-flight frame, for ImGui_ImplVulkan_RenderDrawData()
 // [Please zero-clear before use!]
@@ -323,9 +329,7 @@ struct ImGui_ImplVulkan_Data
     ImGui_ImplVulkan_WindowRenderBuffers MainWindowRenderBuffers;
 
     // Vulkan function pointers loaded for this context
-#ifdef IMGUI_IMPL_VULKAN_USE_LOADER
     ImGui_ImplVulkan_Functions  Functions;
-#endif
 
     ImGui_ImplVulkan_Data()
     {
@@ -1330,20 +1334,15 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
 }
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-static void ImGui_ImplVulkan_LoadDynamicRenderingFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)
+static void ImGui_ImplVulkan_LoadDynamicRenderingFunctions(ImGui_ImplVulkan_Functions& functions, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)
 {
-    IM_UNUSED(api_version);
-
-    // Manually load those two (see #5446, #8326, #8365, #8600)
-    // - Try loading core (non-KHR) versions first (this will work for Vulkan 1.3+ and the device supports dynamic rendering)
-    ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR = reinterpret_cast<PFN_vkCmdBeginRenderingKHR>(loader_func("vkCmdBeginRendering", user_data));
-    ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR = reinterpret_cast<PFN_vkCmdEndRenderingKHR>(loader_func("vkCmdEndRendering", user_data));
-
-    // - Fallback to KHR versions if core not available (this will work if KHR extension is available and enabled and also the device supports dynamic rendering)
-    if (ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR == nullptr || ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR == nullptr)
+    // Try the core commands first, then fall back to the KHR pair. (#5446, #8326, #8365, #8600)
+    functions.pfn_vkCmdBeginRenderingKHR = reinterpret_cast<PFN_vkCmdBeginRenderingKHR>(loader_func("vkCmdBeginRendering", user_data));
+    functions.pfn_vkCmdEndRenderingKHR = reinterpret_cast<PFN_vkCmdEndRenderingKHR>(loader_func("vkCmdEndRendering", user_data));
+    if (functions.pfn_vkCmdBeginRenderingKHR == nullptr || functions.pfn_vkCmdEndRenderingKHR == nullptr)
     {
-        ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR = reinterpret_cast<PFN_vkCmdBeginRenderingKHR>(loader_func("vkCmdBeginRenderingKHR", user_data));
-        ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR = reinterpret_cast<PFN_vkCmdEndRenderingKHR>(loader_func("vkCmdEndRenderingKHR", user_data));
+        functions.pfn_vkCmdBeginRenderingKHR = reinterpret_cast<PFN_vkCmdBeginRenderingKHR>(loader_func("vkCmdBeginRenderingKHR", user_data));
+        functions.pfn_vkCmdEndRenderingKHR = reinterpret_cast<PFN_vkCmdEndRenderingKHR>(loader_func("vkCmdEndRenderingKHR", user_data));
     }
 }
 #endif
@@ -1363,8 +1362,9 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(
 {
     // Load function pointers
     // You can use the default Vulkan loader using:
-    //      ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, [](const char* function_name, void*) { return vkGetInstanceProcAddr(your_vk_isntance, function_name); });
+    //      ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, [](const char* function_name, void*) { return vkGetInstanceProcAddr(your_vk_instance, function_name); });
     // But this would be roughly equivalent to not setting VK_NO_PROTOTYPES.
+    IM_ASSERT(loader_func != NULL);
     if (api_version == 0)
         api_version = ImGui_ImplVulkan_GetDefaultApiVersion();
 
@@ -1375,12 +1375,11 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(
         return false;
     IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_LOAD)
 #undef IMGUI_VULKAN_FUNC_LOAD
+#endif
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-    ImGui_ImplVulkan_LoadDynamicRenderingFunctions(api_version, loader_func, user_data);
-#endif
-#else
-    IM_UNUSED(loader_func);
+    ImGui_ImplVulkan_LoadDynamicRenderingFunctions(ImGuiImplVulkanFuncs, loader_func, user_data);
+#elif !defined(IMGUI_IMPL_VULKAN_USE_LOADER)
     IM_UNUSED(user_data);
 #endif
 
@@ -1394,19 +1393,6 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 
     if (info->ApiVersion == 0)
         info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
-
-    if (info->UseDynamicRendering)
-    {
-#ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
-        ImGui_ImplVulkan_LoadDynamicRenderingFunctions(info->ApiVersion, [](const char* function_name, void* user_data) { return vkGetDeviceProcAddr((VkDevice)user_data, function_name); }, (void*)info->Device);
-#endif
-        IM_ASSERT(ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR != nullptr);
-        IM_ASSERT(ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR != nullptr);
-#else
-        IM_ASSERT(0 && "Can't use dynamic rendering when neither VK_VERSION_1_3 or VK_KHR_dynamic_rendering is defined.");
-#endif
-    }
 
     ImGuiIO& io = ImGui::GetIO();
     IMGUI_CHECKVERSION();
@@ -1439,8 +1425,17 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
         IM_ASSERT(info->PipelineInfoMain.RenderPass == VK_NULL_HANDLE);
 
     bd->VulkanInitInfo = *info;
-#ifdef IMGUI_IMPL_VULKAN_USE_LOADER
     bd->Functions = ImGuiImplVulkanFuncs;
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
+#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
+    if (info->UseDynamicRendering && (bd->Functions.pfn_vkCmdBeginRenderingKHR == nullptr || bd->Functions.pfn_vkCmdEndRenderingKHR == nullptr))
+        ImGui_ImplVulkan_LoadDynamicRenderingFunctions(bd->Functions, [](const char* function_name, void* user_data) { return vkGetDeviceProcAddr((VkDevice)user_data, function_name); }, (void*)info->Device);
+#endif
+    if (info->UseDynamicRendering)
+        IM_ASSERT(bd->Functions.pfn_vkCmdBeginRenderingKHR != nullptr && bd->Functions.pfn_vkCmdEndRenderingKHR != nullptr);
+#else
+    IM_ASSERT(info->UseDynamicRendering == false && "Can't use dynamic rendering when neither VK_VERSION_1_3 or VK_KHR_dynamic_rendering is defined.");
 #endif
 
     VkPhysicalDeviceProperties properties;

@@ -162,8 +162,11 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet d
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
 #endif
 
-// Optional: load Vulkan functions with a custom function loader
-// This is only useful with IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES
+// (Optional) Load Vulkan functions with a custom function loader
+// Required with IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES (except Volk). Resolve both instance and device functions.
+// With Vulkan prototypes or Volk, Init() uses vkGetDeviceProcAddr() for dynamic rendering unless you supply the functions here.
+// Init() copies the last loaded function table into the current context. If you use LoadFunctions(), call it again before
+// using helpers or calling Init() for a different VkDevice. Switching between initialized contexts requires no reload.
 IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
 
 // [BETA] Selected render state data shared with callbacks.
