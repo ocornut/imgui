@@ -60,7 +60,7 @@ static bool                     g_SwapChainRebuild = false;
 #define APP_USE_VULKAN_DESCRIPTOR_HEAP      0 // Set to 1 to use VK_EXT_descriptor_heap instead of a descriptor pool
 #endif
 #if APP_USE_VULKAN_DESCRIPTOR_HEAP
-static const uint32_t APP_HEAP_API_VERSION = VK_API_VERSION_1_1;
+static const uint32_t APP_HEAP_API_VERSION = VK_API_VERSION_1_3;
 static const int      APP_RESOURCE_HEAP_SIZE = 64;
 static const int      APP_SAMPLER_HEAP_SIZE = 64;
 static ImGui_ImplVulkanH_HeapAllocator      g_ResourceHeapAlloc;
@@ -176,9 +176,6 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions)
         exit(1);
     }
 
-    VkPhysicalDeviceProperties chosen_props;
-    vkGetPhysicalDeviceProperties(g_PhysicalDevice, &chosen_props);
-
     // Select graphics queue family
     g_QueueFamily = ImGui_ImplVulkanH_SelectQueueFamilyIndex(g_PhysicalDevice);
     IM_ASSERT(g_QueueFamily != (uint32_t)-1);
@@ -199,7 +196,6 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions)
             device_extensions.push_back(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
 #endif
 #if APP_USE_VULKAN_DESCRIPTOR_HEAP
-        device_extensions.push_back(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
         device_extensions.push_back(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
         device_extensions.push_back(VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME);
         device_extensions.push_back(VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);

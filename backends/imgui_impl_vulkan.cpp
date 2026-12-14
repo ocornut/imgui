@@ -2055,20 +2055,18 @@ VkPhysicalDevice ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance, boo
     // If a number >1 of GPUs got reported, find discrete GPU if present, or use first one available. This covers
     // most common cases (multi-gpu/integrated+dedicated graphics). Handling more complicated setups (multiple
     // dedicated GPUs) is out of scope of this sample.
+    VkPhysicalDevice fallback = VK_NULL_HANDLE;
     for (VkPhysicalDevice& device : gpus)
     {
         VkPhysicalDeviceProperties device_properties;
         vkGetPhysicalDeviceProperties(device, &device_properties);
-        if (device_properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-            continue;
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
         if (require_descriptor_heap)
         {
-            // Extensions required by VK_EXT_descriptor_heap path (Vulkan 1.1 instance: BDA is an extension).
-            // Formal deps of VK_EXT_descriptor_heap: maintenance5 + (buffer_device_address | Vulkan 1.2).
-            // shader_untyped_pointers is required by ImGui's default layout(descriptor_heap) shaders, not by the Vulkan extension itself.
-            // See "About descriptor heap" in imgui_impl_vulkan.h.
+            // We target Vulkan 1.3 for descriptor heaps, so buffer device address and dynamic rendering are core.
+            if (device_properties.apiVersion < VK_API_VERSION_1_3)
+                continue;
             uint32_t extension_properties_count = 0;
             if (vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_properties_count, nullptr) != VK_SUCCESS || extension_properties_count == 0)
                 continue;
@@ -2078,19 +2076,17 @@ VkPhysicalDevice ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance, boo
                 continue;
             extension_properties.resize(extension_properties_count);
             if (!ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME)
-                || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)
                 || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME)
                 || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_MAINTENANCE_5_EXTENSION_NAME))
                 continue;
         }
 #endif
-        return device;
+        if (device_properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+            return device;
+        if (fallback == VK_NULL_HANDLE)
+            fallback = device;
     }
-
-    // Use first GPU (Integrated) is a Discrete one is not available.
-    if (gpu_count > 0)
-        return gpus[0];
-    return VK_NULL_HANDLE;
+    return fallback;
 }
 
 
