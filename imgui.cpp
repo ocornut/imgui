@@ -17883,7 +17883,10 @@ void ImGui::WindowSyncOwnedViewport(ImGuiWindow* window, ImGuiWindow* parent_win
 
     if (window->Viewport->PlatformRequestResize)
     {
-        window->Size = window->SizeFull = window->Viewport->Size;
+        window->Size = window->Viewport->Size;
+        window->SizeFull.x = window->Viewport->Size.x;
+        if (!window->Collapsed)
+            window->SizeFull.y = window->Viewport->Size.y;
         MarkIniSettingsDirty(window);
     }
     else if (memcmp(&window->Viewport->Size, &window->Size, sizeof(window->Size)) != 0)

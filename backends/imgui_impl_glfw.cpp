@@ -1339,10 +1339,10 @@ void ImGui_ImplGlfw_InstallEmscriptenCallbacks(GLFWwindow* window, const char* c
 // Helper structure we store in the void* PlatformUserData field of each ImGuiViewport to easily retrieve our backend data.
 struct ImGui_ImplGlfw_ViewportData
 {
-    GLFWwindow* Window;             // Stored in ImGuiViewport::PlatformHandle
+    GLFWwindow* Window;                     // Stored in ImGuiViewport::PlatformHandle
     bool        WindowOwned;
     int         IgnoreWindowPosEventFrame;
-    int         IgnoreWindowSizeEventFrame;
+    int         IgnoreWindowSizeEventFrame; // FIXME: Reevaluate need for them in light of #9529
     int         LastMousePassthrough;       // Last value given to GLFW_MOUSE_PASSTHROUGH, -1 = never set
 #ifdef _WIN32
     WNDPROC     PrevWndProc;
