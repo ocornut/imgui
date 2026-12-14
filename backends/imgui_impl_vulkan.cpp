@@ -2032,8 +2032,23 @@ VkPresentModeKHR ImGui_ImplVulkanH_SelectPresentMode(VkPhysicalDevice physical_d
     return VK_PRESENT_MODE_FIFO_KHR; // Always available
 }
 
-VkPhysicalDevice ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance)
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+static bool ImGui_ImplVulkanH_IsExtensionAvailable(const ImVector<VkExtensionProperties>& properties, const char* extension)
 {
+    for (const VkExtensionProperties& p : properties)
+        if (strcmp(p.extensionName, extension) == 0)
+            return true;
+    return false;
+}
+#endif
+
+VkPhysicalDevice ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance, bool require_descriptor_heap)
+{
+#ifndef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (require_descriptor_heap)
+        return VK_NULL_HANDLE;
+#endif
+
     uint32_t gpu_count;
     VkResult err = vkEnumeratePhysicalDevices(instance, &gpu_count, nullptr);
     check_vk_result(err);
@@ -2049,10 +2064,34 @@ VkPhysicalDevice ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance)
     // dedicated GPUs) is out of scope of this sample.
     for (VkPhysicalDevice& device : gpus)
     {
-        VkPhysicalDeviceProperties properties;
-        vkGetPhysicalDeviceProperties(device, &properties);
-        if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-            return device;
+        VkPhysicalDeviceProperties device_properties;
+        vkGetPhysicalDeviceProperties(device, &device_properties);
+        if (device_properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+            continue;
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (require_descriptor_heap)
+        {
+            // Extensions required by VK_EXT_descriptor_heap path (Vulkan 1.1 instance: BDA is an extension).
+            // Formal deps of VK_EXT_descriptor_heap: maintenance5 + (buffer_device_address | Vulkan 1.2).
+            // shader_untyped_pointers is required by ImGui's default layout(descriptor_heap) shaders, not by the Vulkan extension itself.
+            // See "About descriptor heap" in imgui_impl_vulkan.h.
+            uint32_t extension_properties_count = 0;
+            if (vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_properties_count, nullptr) != VK_SUCCESS || extension_properties_count == 0)
+                continue;
+            ImVector<VkExtensionProperties> extension_properties;
+            extension_properties.resize(extension_properties_count);
+            if (vkEnumerateDeviceExtensionProperties(device, nullptr, &extension_properties_count, extension_properties.Data) != VK_SUCCESS)
+                continue;
+            extension_properties.resize(extension_properties_count);
+            if (!ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME)
+                || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)
+                || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME)
+                || !ImGui_ImplVulkanH_IsExtensionAvailable(extension_properties, VK_KHR_MAINTENANCE_5_EXTENSION_NAME))
+                continue;
+        }
+#endif
+        return device;
     }
 
     // Use first GPU (Integrated) is a Discrete one is not available.
