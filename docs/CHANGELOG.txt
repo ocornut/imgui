@@ -111,6 +111,8 @@ Docking+Viewports Branch:
   - Fixed an issue losing window size when collapsing/uncollapsing a window in a
     standalone viewports, if the backends emits a PlatformRequestResize event. (#9529)
 - Backends:
+  - DirectX12: fixed when shutting down the Platform Backend before the Renderer Backend,
+    when multi-viewports are enabled.
   - GLFW: avoid calling `glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH)`
     every frame as Cocoa implementation is not trivially cheap. (#9646) [@Catalin2702]
   - GLFW: avoid updating monitors work areas every frame on macOS, Linux.
