@@ -102,6 +102,8 @@ struct ImGui_ImplVulkan_PipelineInfo
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 // - Set ImGui_ImplVulkan_InitInfo::UseDescriptorHeap to true and fill in DescriptorHeapInfo. Leave DescriptorPool / DescriptorPoolSize unset.
+// - Call ImGui_ImplVulkan_LoadFunctions() before creating heaps with ImGui_ImplVulkanH_HeapAllocator and before ImGui_ImplVulkan_Init().
+//   This is required even with Vulkan prototypes or Volk. See example_glfw_vulkan.
 // - Bind both heaps with vkCmdBindResourceHeapEXT() and vkCmdBindSamplerHeapEXT() before calling ImGui_ImplVulkan_RenderDrawData().
 // - Enabling this mode is not strictly required to render Dear ImGui in a heap-based application: switching to descriptor sets and back is possible, but it
 //   invalidates binding state and may incur substantial synchronization costs on some implementations. Khronos recommends keeping the same heaps bound where possible.
@@ -202,12 +204,13 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet d
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
 #endif
 
-// (Optional) Load Vulkan functions before Init().
+// Load Vulkan functions before Init(). Required for descriptor heaps, including with Vulkan prototypes or Volk.
 // With Vulkan prototypes or Volk, LoadFunctions(api_version, device, nullptr) uses vkGetDeviceProcAddr().
 // With IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES (except Volk), you must supply a loader_func that resolves
 // both instance and device functions. With a custom loader, device may be VK_NULL_HANDLE before device creation.
 // Init() copies the last loaded function table into the current context. If you use LoadFunctions(), call it again before
-// using helpers or calling Init() for a different VkDevice. Switching between initialized contexts requires no reload.
+// using helpers or calling Init() for a different VkDevice. Make the new context current (or clear the current context
+// for pre-init helpers). Switching between initialized contexts requires no reload.
 IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 inline bool                     ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char*, void*), void* user_data = nullptr) { return ImGui_ImplVulkan_LoadFunctions(api_version, VK_NULL_HANDLE, loader_func, user_data); }
@@ -224,6 +227,34 @@ struct ImGui_ImplVulkan_RenderState
     VkPipelineLayout    PipelineLayout; // VK_NULL_HANDLE in descriptor heap mode.
 };
 IMGUI_IMPL_API ImGui_ImplVulkan_RenderState* ImGui_ImplVulkan_GetRenderState();
+
+//-------------------------------------------------------------------------
+// (Optional) Simple free-list allocator to use Descriptor-Heap Mode
+// Used by our example's main.cpp.
+//-------------------------------------------------------------------------
+// THIS IS SAMPLE HELPER CODE AND IS NOT MEANT TO BE BULLET-PROOF.
+//-------------------------------------------------------------------------
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+struct ImGui_ImplVulkanH_HeapAllocator
+{
+    // Members
+    VkBuffer            Buffer = VK_NULL_HANDLE;
+    VkDeviceMemory      Memory = VK_NULL_HANDLE;
+    void*               Mapped = nullptr;
+    VkBindHeapInfoEXT   BindInfo = {};
+    VkDeviceSize        Stride = 0;
+    int                 Capacity = 0;
+    ImVector<int>       FreeIndices;
+
+    // Functions
+    IMGUI_IMPL_API void                  Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API void                  Destroy(VkDevice device, const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API int                   Alloc();
+    IMGUI_IMPL_API void                  Free(int idx);
+    IMGUI_IMPL_API VkHostAddressRangeEXT GetDescriptorAddressForIdx(int idx) const;
+};
+#endif // #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 
 //-------------------------------------------------------------------------
 // Internal / Miscellaneous Vulkan Helpers

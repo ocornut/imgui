@@ -32,6 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::UseDescriptorHeap and DescriptorHeapInfo (app-owned Register*/Unregister* callbacks). ImTextureID is a non-zero heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
+//  2026-XX-XX: Vulkan: Added ImGui_ImplVulkanH_HeapAllocator to facilitate examples using VK_EXT_descriptor_heap mode.
 //  2026-12-15: Fixed leaking 2 sampler descriptor sets on shutdown when using a user-provided descriptor pool. Avoid recreating the internal descriptor pool on repeated calls to ImGui_ImplVulkan_CreateDeviceObjects().
 //  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
 //  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
@@ -217,6 +218,7 @@ static bool g_FunctionsLoaded = true;
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkDestroySurfaceKHR) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkDestroySwapchainKHR) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkDeviceWaitIdle) \
+    IMGUI_VULKAN_FUNC_MAP_MACRO(vkEnumerateDeviceExtensionProperties) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkEnumeratePhysicalDevices) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkEndCommandBuffer) \
     IMGUI_VULKAN_FUNC_MAP_MACRO(vkFlushMappedMemoryRanges) \
@@ -258,6 +260,9 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
     PFN_vkCmdBeginRenderingKHR  pfn_vkCmdBeginRenderingKHR;
     PFN_vkCmdEndRenderingKHR    pfn_vkCmdEndRenderingKHR;
+#endif
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    PFN_vkGetBufferDeviceAddress pfn_vkGetBufferDeviceAddress;
 #endif
 };
 
@@ -559,7 +564,7 @@ ImGui_ImplVulkan_RenderState* ImGui_ImplVulkan_GetRenderState()
     return (ImGui_ImplVulkan_RenderState*)ImGui::GetPlatformIO().Renderer_RenderState;
 }
 
-#ifdef IMGUI_IMPL_VULKAN_USE_LOADER
+#if defined(IMGUI_IMPL_VULKAN_USE_LOADER) || defined(IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP)
 // Get the Vulkan function pointers used by the current backend.
 // If no backend is available, return the currently loaded global function pointers.
 static ImGui_ImplVulkan_Functions& ImGui_ImplVulkan_GetFunctions()
@@ -1610,8 +1615,13 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
     ImGui_ImplVulkan_LoadDynamicRenderingFunctions(g_Functions, loader_func, user_data);
 #endif
+
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    // The heap allocator may be used before Init(). Before Vulkan 1.2 the core function may be non-null but must not be called.
     ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
+    g_Functions.pfn_vkGetBufferDeviceAddress = (api_version >= VK_API_VERSION_1_2) ? reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddress", user_data)) : nullptr;
+    if (g_Functions.pfn_vkGetBufferDeviceAddress == nullptr)
+        g_Functions.pfn_vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddressKHR", user_data));
 #endif
 
     g_Functions.Device = device;
@@ -1808,6 +1818,108 @@ void ImGui_ImplVulkan_DestroyWindowRenderBuffers(VkDevice device, ImGui_ImplVulk
     buffers->Index = 0;
     buffers->Count = 0;
 }
+
+//-------------------------------------------------------------------------
+// (Optional) Simple free-list allocator to use Descriptor-Heap Mode
+// Used by our example's main.cpp.
+//-------------------------------------------------------------------------
+// THIS IS SAMPLE HELPER CODE AND IS NOT MEANT TO BE BULLET-PROOF.
+//-------------------------------------------------------------------------
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
+{
+    IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty() && capacity > 0);
+    PFN_vkGetBufferDeviceAddress f_vkGetBufferDeviceAddress = ImGui_ImplVulkan_GetFunctions().pfn_vkGetBufferDeviceAddress;
+    if (f_vkGetBufferDeviceAddress == nullptr)
+    {
+        IM_ASSERT(0 && "Call ImGui_ImplVulkan_LoadFunctions() with buffer device address support before creating descriptor heaps!");
+        return;
+    }
+    Capacity = capacity;
+    Stride = descriptor_size;
+
+    VkDeviceSize descriptors_bytes = descriptor_size * (VkDeviceSize)capacity;
+    VkDeviceSize total_size = descriptors_bytes + reserved_range;
+    VkDeviceSize buffer_size_aligned = (total_size + alignment - 1) & ~(alignment - 1);
+
+    VkBufferCreateInfo buffer_info = {};
+    buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    buffer_info.size = buffer_size_aligned;
+    buffer_info.usage = VK_BUFFER_USAGE_DESCRIPTOR_HEAP_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkResult err = vkCreateBuffer(device, &buffer_info, allocator, &Buffer);
+    check_vk_result(err);
+
+    VkMemoryRequirements mem_req;
+    vkGetBufferMemoryRequirements(device, Buffer, &mem_req);
+
+    uint32_t mem_index = ImGui_ImplVulkan_MemoryType(physical_device, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem_req.memoryTypeBits);
+    IM_ASSERT(mem_index != (uint32_t)-1 && "No HOST_VISIBLE|HOST_COHERENT memory type compatible with descriptor heap buffer");
+
+    VkMemoryAllocateFlagsInfo alloc_flags = {};
+    alloc_flags.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+    alloc_flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    VkMemoryAllocateInfo alloc_info = {};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.pNext = &alloc_flags;
+    alloc_info.allocationSize = (mem_req.size > buffer_size_aligned) ? mem_req.size : buffer_size_aligned;
+    alloc_info.memoryTypeIndex = mem_index;
+    err = vkAllocateMemory(device, &alloc_info, allocator, &Memory);
+    check_vk_result(err);
+    err = vkMapMemory(device, Memory, 0, alloc_info.allocationSize, 0, &Mapped);
+    check_vk_result(err);
+    err = vkBindBufferMemory(device, Buffer, Memory, 0);
+    check_vk_result(err);
+
+    VkBufferDeviceAddressInfo addr_info = {};
+    addr_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    addr_info.buffer = Buffer;
+
+    BindInfo = {};
+    BindInfo.sType = VK_STRUCTURE_TYPE_BIND_HEAP_INFO_EXT;
+    BindInfo.heapRange.address = f_vkGetBufferDeviceAddress(device, &addr_info);
+    BindInfo.heapRange.size = total_size;
+    BindInfo.reservedRangeOffset = descriptors_bytes;
+    BindInfo.reservedRangeSize = reserved_range;
+
+    // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
+    FreeIndices.reserve(capacity);
+    for (int n = capacity - 1; n >= 0; n--)
+        if (n != (int)ImTextureID_Invalid)
+            FreeIndices.push_back(n);
+}
+
+void ImGui_ImplVulkanH_HeapAllocator::Destroy(VkDevice device, const VkAllocationCallbacks* allocator)
+{
+    if (Buffer) { vkDestroyBuffer(device, Buffer, allocator); Buffer = VK_NULL_HANDLE; }
+    if (Memory) { vkFreeMemory(device, Memory, allocator); Memory = VK_NULL_HANDLE; }
+    Mapped = nullptr;
+    FreeIndices.clear();
+    Capacity = 0;
+    Stride = 0;
+    BindInfo = {};
+}
+
+int ImGui_ImplVulkanH_HeapAllocator::Alloc()
+{
+    IM_ASSERT(FreeIndices.Size > 0);
+    int idx = FreeIndices.back();
+    FreeIndices.pop_back();
+    return idx;
+}
+
+void ImGui_ImplVulkanH_HeapAllocator::Free(int idx)
+{
+    FreeIndices.push_back(idx);
+}
+
+VkHostAddressRangeEXT ImGui_ImplVulkanH_HeapAllocator::GetDescriptorAddressForIdx(int idx) const
+{
+    return VkHostAddressRangeEXT{ (char*)Mapped + (VkDeviceSize)idx * Stride, (size_t)Stride };
+}
+
+#endif // #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
 
 //-------------------------------------------------------------------------
 // Internal / Miscellaneous Vulkan Helpers
