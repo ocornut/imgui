@@ -256,7 +256,7 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
 };
 
 // Globally available function pointers used for initialization of the backend data
-static ImGui_ImplVulkan_Functions   ImGuiImplVulkanFuncs;
+static ImGui_ImplVulkan_Functions   g_Functions;
 
 #ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 // Multi Vulkan contexts support: wrap each Vulkan function pointer to properly dispatch it using the current backend data
@@ -475,11 +475,11 @@ ImGui_ImplVulkan_RenderState* ImGui_ImplVulkan_GetRenderState()
 
 #ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 // Get the Vulkan function pointers used by the current backend.
-// If no backend is available, return the currently loaded global function pointers (ImGuiImplVulkanFuncs).
+// If no backend is available, return the currently loaded global function pointers.
 static ImGui_ImplVulkan_Functions& ImGui_ImplVulkan_GetFunctions()
 {
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
-    return bd ? bd->Functions : ImGuiImplVulkanFuncs;
+    return bd ? bd->Functions : g_Functions;
 }
 #endif
 
@@ -1386,22 +1386,23 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
     if (api_version == 0)
         api_version = ImGui_ImplVulkan_GetDefaultApiVersion();
 
+    g_FunctionsLoaded = false;
 #ifdef IMGUI_IMPL_VULKAN_USE_LOADER
 #define IMGUI_VULKAN_FUNC_LOAD(func) \
-    ImGuiImplVulkanFuncs.pfn_##func = reinterpret_cast<PFN_##func>(loader_func(#func, user_data)); \
-    if (ImGuiImplVulkanFuncs.pfn_##func == nullptr)   \
+    g_Functions.pfn_##func = reinterpret_cast<PFN_##func>(loader_func(#func, user_data)); \
+    if (g_Functions.pfn_##func == nullptr)   \
         return false;
     IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_LOAD)
 #undef IMGUI_VULKAN_FUNC_LOAD
 #endif
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-    ImGui_ImplVulkan_LoadDynamicRenderingFunctions(ImGuiImplVulkanFuncs, loader_func, user_data);
+    ImGui_ImplVulkan_LoadDynamicRenderingFunctions(g_Functions, loader_func, user_data);
 #elif !defined(IMGUI_IMPL_VULKAN_USE_LOADER)
     IM_UNUSED(user_data);
 #endif
 
-    ImGuiImplVulkanFuncs.Device = device;
+    g_Functions.Device = device;
     g_FunctionsLoaded = true;
     return true;
 }
@@ -1409,7 +1410,7 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 {
     IM_ASSERT(g_FunctionsLoaded && "Need to call ImGui_ImplVulkan_LoadFunctions() if IMGUI_IMPL_VULKAN_NO_PROTOTYPES or VK_NO_PROTOTYPES are set!");
-    IM_ASSERT((ImGuiImplVulkanFuncs.Device == VK_NULL_HANDLE || ImGuiImplVulkanFuncs.Device == info->Device) && "Call ImGui_ImplVulkan_LoadFunctions() again when switching devices!");
+    IM_ASSERT((g_Functions.Device == VK_NULL_HANDLE || g_Functions.Device == info->Device) && "Call ImGui_ImplVulkan_LoadFunctions() again when switching devices!");
 
     if (info->ApiVersion == 0)
         info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
@@ -1445,7 +1446,7 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
         IM_ASSERT(info->PipelineInfoMain.RenderPass == VK_NULL_HANDLE);
 
     bd->VulkanInitInfo = *info;
-    bd->Functions = ImGuiImplVulkanFuncs;
+    bd->Functions = g_Functions;
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
 #ifndef IMGUI_IMPL_VULKAN_USE_LOADER
