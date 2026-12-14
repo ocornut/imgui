@@ -44,6 +44,7 @@ static VkDebugReportCallbackEXT g_DebugReport = VK_NULL_HANDLE;
 static void check_vk_result(VkResult err);
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+
 // Config for example app
 static const int APP_RESOURCE_HEAP_SIZE = 64;
 static const int APP_SAMPLER_HEAP_SIZE = 64;
@@ -85,7 +86,8 @@ struct ExampleDescriptorHeapAllocator
 
     void Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
     {
-        IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty());
+        IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty() && capacity > 0);
+
         Capacity = capacity;
         Stride = descriptor_size;
 
@@ -146,10 +148,11 @@ struct ExampleDescriptorHeapAllocator
         BindInfo.reservedRangeOffset = descriptors_bytes;
         BindInfo.reservedRangeSize = reserved_range;
 
-        FreeIndices.reserve(capacity > 1 ? capacity - 1 : 0);
-        // Slot 0 reserved: ImTextureID_Invalid is 0, so RegisterImage indices used as ImTextureID must be non-zero.
-        for (int n = capacity - 1; n >= 1; n--)
-            FreeIndices.push_back(n);
+        // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
+        FreeIndices.reserve(capacity);
+        for (int n = capacity - 1; n >= 0; n--)
+            if (n != (int)ImTextureID_Invalid)
+                FreeIndices.push_back(n);
     }
     void Destroy(VkDevice device, const VkAllocationCallbacks* allocator)
     {
@@ -172,7 +175,7 @@ struct ExampleDescriptorHeapAllocator
     {
         FreeIndices.push_back(idx);
     }
-    VkHostAddressRangeEXT DescriptorAddress(int idx) const
+    VkHostAddressRangeEXT GetDescriptorAddressForIdx(int idx) const
     {
         return VkHostAddressRangeEXT{ (char*)Mapped + (VkDeviceSize)idx * Stride, (size_t)Stride };
     }
@@ -453,10 +456,11 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
             heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
 
         // Allocating descriptors is up to the application (like DX12 SrvDescriptorAllocFn/FreeFn).
-        // ImTextureID = heap index from RegisterImage; index 0 is reserved (ImTextureID_Invalid).
+        // ImTextureID = heap index from RegisterImageFn(); index 0 is reserved (ImTextureID_Invalid).
         g_DescriptorHeapInfo = {};
-        g_DescriptorHeapInfo.UserContext = nullptr;
-        g_DescriptorHeapInfo.RegisterImage = [](void*, const VkImageViewCreateInfo* ci) -> uint32_t {
+        g_DescriptorHeapInfo.UserData = nullptr;
+        g_DescriptorHeapInfo.RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
+        {
             int idx = g_ResourceHeapAlloc.Alloc();
             VkImageDescriptorInfoEXT image = {};
             image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
@@ -466,18 +470,19 @@ static void SetupVulkan(ImVector<const char*>& instance_extensions, bool require
             resource.sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT;
             resource.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
             resource.data.pImage = &image;
-            VkHostAddressRangeEXT addr = g_ResourceHeapAlloc.DescriptorAddress(idx);
+            VkHostAddressRangeEXT addr = g_ResourceHeapAlloc.GetDescriptorAddressForIdx(idx);
             check_vk_result(g_DescHeapFns.vkWriteResourceDescriptorsEXT(g_Device, 1, &resource, &addr));
             return (uint32_t)idx;
         };
-        g_DescriptorHeapInfo.UnRegisterImage = [](void*, uint32_t idx) { g_ResourceHeapAlloc.Free((int)idx); };
-        g_DescriptorHeapInfo.RegisterSampler = [](void*, const VkSamplerCreateInfo* ci) -> uint32_t {
+        g_DescriptorHeapInfo.UnregisterImageFn = [](void*, uint32_t idx) { g_ResourceHeapAlloc.Free((int)idx); };
+        g_DescriptorHeapInfo.RegisterSamplerFn = [](void*, const VkSamplerCreateInfo* ci)
+        {
             int idx = g_SamplerHeapAlloc.Alloc();
-            VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.DescriptorAddress(idx);
+            VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.GetDescriptorAddressForIdx(idx);
             check_vk_result(g_DescHeapFns.vkWriteSamplerDescriptorsEXT(g_Device, 1, ci, &addr));
             return (uint32_t)idx;
         };
-        g_DescriptorHeapInfo.UnRegisterSampler = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
+        g_DescriptorHeapInfo.UnregisterSamplerFn = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
     }
     else
 #endif
@@ -764,7 +769,10 @@ int main(int argc, char** argv)
     init_info.CheckVkResultFn = check_vk_result;
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
-        init_info.DescriptorHeapInfo = &g_DescriptorHeapInfo;
+    {
+        init_info.UseDescriptorHeap = true;
+        init_info.DescriptorHeapInfo = g_DescriptorHeapInfo;
+    }
 #endif
     ImGui_ImplVulkan_Init(&init_info);
 
