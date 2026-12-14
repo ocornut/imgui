@@ -262,6 +262,7 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
     PFN_vkCmdEndRenderingKHR    pfn_vkCmdEndRenderingKHR;
 #endif
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    PFN_vkCmdPushDataEXT                pfn_vkCmdPushDataEXT;
     PFN_vkGetBufferDeviceAddress        pfn_vkGetBufferDeviceAddress;
     PFN_vkWriteResourceDescriptorsEXT   pfn_vkWriteResourceDescriptorsEXT;
     PFN_vkWriteSamplerDescriptorsEXT    pfn_vkWriteSamplerDescriptorsEXT;
@@ -284,11 +285,6 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_WRAPPER)
 #undef IMGUI_VULKAN_FUNC_WRAPPER
 
 #endif // IMGUI_IMPL_VULKAN_USE_LOADER
-
-// VK_EXT_descriptor_heap support (not exported by most Vulkan loaders)
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-static PFN_vkCmdPushDataEXT         ImGuiImplVulkanFuncs_vkCmdPushDataEXT = nullptr;
-#endif
 
 // Reusable buffers used for rendering 1 current in-flight frame, for ImGui_ImplVulkan_RenderDrawData()
 // [Please zero-clear before use!]
@@ -688,7 +684,7 @@ static void ImGui_ImplVulkan_SetupRenderState(ImDrawData* draw_data, VkPipeline 
         push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
         push_info.data.address = &pd;
         push_info.data.size = sizeof(pd);
-        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
+        bd->Functions.pfn_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
     }
     else
 #endif
@@ -713,7 +709,7 @@ static void ImGui_ImplVulkan_SetSamplerCustom(ImGui_ImplVulkan_Data* bd, VkDescr
         push_info.data.address = &sampler_heap_index;
         push_info.data.size = sizeof(sampler_heap_index);
         push_info.offset = offsetof(ImGui_ImplVulkan_PushData, SamplerIndex);
-        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
+        bd->Functions.pfn_vkCmdPushDataEXT(bd->RenderState->CommandBuffer, &push_info);
     }
     else
 #endif
@@ -870,7 +866,7 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                         push_info.data.address = &heap_index;
                         push_info.data.size = sizeof(heap_index);
                         push_info.offset = offsetof(ImGui_ImplVulkan_PushData, ImageIndex);
-                        ImGuiImplVulkanFuncs_vkCmdPushDataEXT(command_buffer, &push_info);
+                        bd->Functions.pfn_vkCmdPushDataEXT(command_buffer, &push_info);
                     }
                     else
 #endif
@@ -1620,7 +1616,7 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     // The heap allocator may be used before Init(). Before Vulkan 1.2 the core function may be non-null but must not be called.
-    ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
+    g_Functions.pfn_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
     g_Functions.pfn_vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(loader_func("vkWriteResourceDescriptorsEXT", user_data));
     g_Functions.pfn_vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(loader_func("vkWriteSamplerDescriptorsEXT", user_data));
     g_Functions.pfn_vkGetBufferDeviceAddress = (api_version >= VK_API_VERSION_1_2) ? reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddress", user_data)) : nullptr;
@@ -1638,16 +1634,10 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
     IM_ASSERT(g_FunctionsLoaded && "Need to call ImGui_ImplVulkan_LoadFunctions() if IMGUI_IMPL_VULKAN_NO_PROTOTYPES or VK_NO_PROTOTYPES are set!");
     IM_ASSERT((g_Functions.Device == VK_NULL_HANDLE || g_Functions.Device == info->Device) && "Call ImGui_ImplVulkan_LoadFunctions() again when switching devices!");
 
-    if (info->ApiVersion == 0)
-        info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
-
     if (info->UseDescriptorHeap)
     {
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-#ifndef IMGUI_IMPL_VULKAN_USE_LOADER
-        ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(vkGetDeviceProcAddr(info->Device, "vkCmdPushDataEXT"));
-#endif
-        IM_ASSERT(ImGuiImplVulkanFuncs_vkCmdPushDataEXT != nullptr && "vkCmdPushDataEXT not available (enable VK_EXT_descriptor_heap)");
+        IM_ASSERT(g_Functions.pfn_vkCmdPushDataEXT != nullptr && "Call ImGui_ImplVulkan_LoadFunctions() with VK_EXT_descriptor_heap enabled before ImGui_ImplVulkan_Init()!");
         IM_ASSERT(info->DescriptorHeapInfo.RegisterImageFn != nullptr && info->DescriptorHeapInfo.UnregisterImageFn != nullptr);
         IM_ASSERT(info->DescriptorHeapInfo.RegisterSamplerFn != nullptr && info->DescriptorHeapInfo.UnregisterSamplerFn != nullptr);
 #else
@@ -1655,6 +1645,9 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
         return false;
 #endif
     }
+
+    if (info->ApiVersion == 0)
+        info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
 
     ImGuiIO& io = ImGui::GetIO();
     IMGUI_CHECKVERSION();
