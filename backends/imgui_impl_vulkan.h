@@ -249,7 +249,7 @@ struct ImGui_ImplVulkanH_HeapAllocator
     ImVector<int>       FreeIndices;
 
     // Functions
-    IMGUI_IMPL_API void                  Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API VkResult              Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator);
     IMGUI_IMPL_API void                  Destroy(const VkAllocationCallbacks* allocator);
     IMGUI_IMPL_API int                   Alloc();
     IMGUI_IMPL_API void                  Free(int idx);

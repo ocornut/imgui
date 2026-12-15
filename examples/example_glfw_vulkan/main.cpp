@@ -352,8 +352,10 @@ static void SetupVulkanDescriptorHeaps()
 
     // Resource heap reserved range must satisfy both descriptor alignments, even when storing only images.
     const VkDeviceSize resource_alignment = (heap_properties.imageDescriptorAlignment > heap_properties.bufferDescriptorAlignment) ? heap_properties.imageDescriptorAlignment : heap_properties.bufferDescriptorAlignment;
-    g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, resource_alignment, heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
-    g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerDescriptorAlignment, heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
+    VkResult err = g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, resource_alignment, heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
+    check_vk_result(err);
+    err = g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerDescriptorAlignment, heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
+    check_vk_result(err);
 }
 
 // Allocating descriptors is up to the application (like DX12's SrvDescriptorAllocFn/FreeFn)

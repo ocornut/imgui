@@ -1831,17 +1831,16 @@ void ImGui_ImplVulkan_DestroyWindowRenderBuffers(VkDevice device, ImGui_ImplVulk
 //-------------------------------------------------------------------------
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
+// May be called before ImGui_ImplVulkan_Init(), so we don't use check_vk_result() and return errors directly to the caller.
+VkResult ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
 {
     IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty() && capacity > 0);
     PFN_vkGetBufferDeviceAddress f_vkGetBufferDeviceAddress = ImGui_ImplVulkan_GetFunctions().pfn_vkGetBufferDeviceAddress;
     if (f_vkGetBufferDeviceAddress == nullptr)
     {
         IM_ASSERT(0 && "Call ImGui_ImplVulkan_LoadFunctions() with buffer device address support before creating descriptor heaps!");
-        return;
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
-    Capacity = capacity;
-    Stride = descriptor_size;
 
     VkDeviceSize reserved_offset = AlignBufferSize(descriptor_size * (VkDeviceSize)capacity, reserved_range_alignment);
     VkDeviceSize total_size = reserved_offset + reserved_range;
@@ -1852,14 +1851,18 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     buffer_info.usage = VK_BUFFER_USAGE_DESCRIPTOR_HEAP_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkResult err = vkCreateBuffer(device, &buffer_info, allocator, &Buffer);
-    check_vk_result(err);
+    if (err != VK_SUCCESS)
+    {
+        Buffer = VK_NULL_HANDLE;
+        return err;
+    }
     Device = device;
 
     VkMemoryRequirements mem_req;
     vkGetBufferMemoryRequirements(device, Buffer, &mem_req);
 
     uint32_t mem_index = ImGui_ImplVulkan_MemoryType(physical_device, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, mem_req.memoryTypeBits);
-    IM_ASSERT(mem_index != (uint32_t)-1 && "No HOST_VISIBLE|HOST_COHERENT memory type compatible with descriptor heap buffer");
+    IM_ASSERT(mem_index != (uint32_t)-1);
 
     VkMemoryAllocateFlagsInfo alloc_flags = {};
     alloc_flags.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
@@ -1870,11 +1873,17 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     alloc_info.allocationSize = mem_req.size;
     alloc_info.memoryTypeIndex = mem_index;
     err = vkAllocateMemory(device, &alloc_info, allocator, &Memory);
-    check_vk_result(err);
-    err = vkMapMemory(device, Memory, 0, alloc_info.allocationSize, 0, &Mapped);
-    check_vk_result(err);
-    err = vkBindBufferMemory(device, Buffer, Memory, 0);
-    check_vk_result(err);
+    if (err == VK_SUCCESS)
+        err = vkMapMemory(device, Memory, 0, alloc_info.allocationSize, 0, &Mapped);
+    else
+        Memory = VK_NULL_HANDLE;
+    if (err == VK_SUCCESS)
+        err = vkBindBufferMemory(device, Buffer, Memory, 0);
+    if (err != VK_SUCCESS)
+    {
+        Destroy(allocator);
+        return err;
+    }
 
     VkBufferDeviceAddressInfo addr_info = {};
     addr_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
@@ -1886,11 +1895,15 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     BindInfo.reservedRangeOffset = reserved_offset;
     BindInfo.reservedRangeSize = reserved_range;
 
+    Capacity = capacity;
+    Stride = descriptor_size;
+
     // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
     FreeIndices.reserve(capacity);
     for (int n = capacity - 1; n >= 0; n--)
         if (n != (int)ImTextureID_Invalid)
             FreeIndices.push_back(n);
+    return VK_SUCCESS;
 }
 
 void ImGui_ImplVulkanH_HeapAllocator::Destroy(const VkAllocationCallbacks* allocator)
