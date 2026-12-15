@@ -239,6 +239,7 @@ IMGUI_IMPL_API ImGui_ImplVulkan_RenderState* ImGui_ImplVulkan_GetRenderState();
 struct ImGui_ImplVulkanH_HeapAllocator
 {
     // Members
+    VkDevice            Device = VK_NULL_HANDLE;
     VkBuffer            Buffer = VK_NULL_HANDLE;
     VkDeviceMemory      Memory = VK_NULL_HANDLE;
     void*               Mapped = nullptr;
@@ -249,9 +250,11 @@ struct ImGui_ImplVulkanH_HeapAllocator
 
     // Functions
     IMGUI_IMPL_API void                  Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator);
-    IMGUI_IMPL_API void                  Destroy(VkDevice device, const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API void                  Destroy(const VkAllocationCallbacks* allocator);
     IMGUI_IMPL_API int                   Alloc();
     IMGUI_IMPL_API void                  Free(int idx);
+    IMGUI_IMPL_API VkResult              WriteImage(int idx, const VkImageViewCreateInfo* ci) const; // Sampled image in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    IMGUI_IMPL_API VkResult              WriteSampler(int idx, const VkSamplerCreateInfo* ci) const;
     IMGUI_IMPL_API VkHostAddressRangeEXT GetDescriptorAddressForIdx(int idx) const;
 };
 #endif // #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP

@@ -262,7 +262,9 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
     PFN_vkCmdEndRenderingKHR    pfn_vkCmdEndRenderingKHR;
 #endif
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-    PFN_vkGetBufferDeviceAddress pfn_vkGetBufferDeviceAddress;
+    PFN_vkGetBufferDeviceAddress        pfn_vkGetBufferDeviceAddress;
+    PFN_vkWriteResourceDescriptorsEXT   pfn_vkWriteResourceDescriptorsEXT;
+    PFN_vkWriteSamplerDescriptorsEXT    pfn_vkWriteSamplerDescriptorsEXT;
 #endif
 };
 
@@ -1619,6 +1621,8 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     // The heap allocator may be used before Init(). Before Vulkan 1.2 the core function may be non-null but must not be called.
     ImGuiImplVulkanFuncs_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
+    g_Functions.pfn_vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(loader_func("vkWriteResourceDescriptorsEXT", user_data));
+    g_Functions.pfn_vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(loader_func("vkWriteSamplerDescriptorsEXT", user_data));
     g_Functions.pfn_vkGetBufferDeviceAddress = (api_version >= VK_API_VERSION_1_2) ? reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddress", user_data)) : nullptr;
     if (g_Functions.pfn_vkGetBufferDeviceAddress == nullptr)
         g_Functions.pfn_vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddressKHR", user_data));
@@ -1849,6 +1853,7 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkResult err = vkCreateBuffer(device, &buffer_info, allocator, &Buffer);
     check_vk_result(err);
+    Device = device;
 
     VkMemoryRequirements mem_req;
     vkGetBufferMemoryRequirements(device, Buffer, &mem_req);
@@ -1874,7 +1879,6 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     VkBufferDeviceAddressInfo addr_info = {};
     addr_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
     addr_info.buffer = Buffer;
-
     BindInfo = {};
     BindInfo.sType = VK_STRUCTURE_TYPE_BIND_HEAP_INFO_EXT;
     BindInfo.heapRange.address = f_vkGetBufferDeviceAddress(device, &addr_info);
@@ -1889,10 +1893,11 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
             FreeIndices.push_back(n);
 }
 
-void ImGui_ImplVulkanH_HeapAllocator::Destroy(VkDevice device, const VkAllocationCallbacks* allocator)
+void ImGui_ImplVulkanH_HeapAllocator::Destroy(const VkAllocationCallbacks* allocator)
 {
-    if (Buffer) { vkDestroyBuffer(device, Buffer, allocator); Buffer = VK_NULL_HANDLE; }
-    if (Memory) { vkFreeMemory(device, Memory, allocator); Memory = VK_NULL_HANDLE; }
+    if (Buffer) { vkDestroyBuffer(Device, Buffer, allocator); Buffer = VK_NULL_HANDLE; }
+    if (Memory) { vkFreeMemory(Device, Memory, allocator); Memory = VK_NULL_HANDLE; }
+    Device = VK_NULL_HANDLE;
     Mapped = nullptr;
     FreeIndices.clear();
     Capacity = 0;
@@ -1914,8 +1919,35 @@ void ImGui_ImplVulkanH_HeapAllocator::Free(int idx)
     FreeIndices.push_back(idx);
 }
 
+VkResult ImGui_ImplVulkanH_HeapAllocator::WriteImage(int idx, const VkImageViewCreateInfo* ci) const
+{
+    const ImGui_ImplVulkan_Functions& functions = ImGui_ImplVulkan_GetFunctions();
+    if (functions.pfn_vkWriteResourceDescriptorsEXT == nullptr)
+        return VK_ERROR_EXTENSION_NOT_PRESENT;
+    VkImageDescriptorInfoEXT image = {};
+    image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
+    image.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    image.pView = ci;
+    VkResourceDescriptorInfoEXT resource = {};
+    resource.sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT;
+    resource.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    resource.data.pImage = &image;
+    VkHostAddressRangeEXT addr = GetDescriptorAddressForIdx(idx);
+    return functions.pfn_vkWriteResourceDescriptorsEXT(Device, 1, &resource, &addr);
+}
+
+VkResult ImGui_ImplVulkanH_HeapAllocator::WriteSampler(int idx, const VkSamplerCreateInfo* ci) const
+{
+    const ImGui_ImplVulkan_Functions& functions = ImGui_ImplVulkan_GetFunctions();
+    if (functions.pfn_vkWriteSamplerDescriptorsEXT == nullptr)
+        return VK_ERROR_EXTENSION_NOT_PRESENT;
+    VkHostAddressRangeEXT addr = GetDescriptorAddressForIdx(idx);
+    return functions.pfn_vkWriteSamplerDescriptorsEXT(Device, 1, ci, &addr);
+}
+
 VkHostAddressRangeEXT ImGui_ImplVulkanH_HeapAllocator::GetDescriptorAddressForIdx(int idx) const
 {
+    IM_ASSERT(idx >= 0 && idx < Capacity);
     return VkHostAddressRangeEXT{ (char*)Mapped + (VkDeviceSize)idx * Stride, (size_t)Stride };
 }
 

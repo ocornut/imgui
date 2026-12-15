@@ -65,11 +65,8 @@ static bool                     g_SwapChainRebuild = false;
 static bool                                 g_UsingDescriptorHeap = false;
 static ImGui_ImplVulkanH_HeapAllocator      g_ResourceHeapAlloc;
 static ImGui_ImplVulkanH_HeapAllocator      g_SamplerHeapAlloc;
-// Explicitly loaded VK_EXT_descriptor_heap entry points (functions are not exported by most loaders)
-static PFN_vkWriteResourceDescriptorsEXT    f_vkWriteResourceDescriptorsEXT = nullptr;
-static PFN_vkCmdBindResourceHeapEXT         f_vkCmdBindResourceHeapEXT = nullptr;
+static PFN_vkCmdBindResourceHeapEXT         f_vkCmdBindResourceHeapEXT = nullptr; // Explicitly loaded VK_EXT_descriptor_heap entry points (functions are not exported by most loaders)
 static PFN_vkCmdBindSamplerHeapEXT          f_vkCmdBindSamplerHeapEXT = nullptr;
-static PFN_vkWriteSamplerDescriptorsEXT     f_vkWriteSamplerDescriptorsEXT = nullptr;
 static void SetupVulkanDescriptorHeaps();
 #endif
 
@@ -342,11 +339,9 @@ static void SetupVulkanDescriptorHeaps()
         exit(1);
     }
 
-    f_vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(vkGetDeviceProcAddr(g_Device, "vkWriteResourceDescriptorsEXT"));
     f_vkCmdBindResourceHeapEXT = reinterpret_cast<PFN_vkCmdBindResourceHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindResourceHeapEXT"));
     f_vkCmdBindSamplerHeapEXT = reinterpret_cast<PFN_vkCmdBindSamplerHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindSamplerHeapEXT"));
-    f_vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(vkGetDeviceProcAddr(g_Device, "vkWriteSamplerDescriptorsEXT"));
-    IM_ASSERT(f_vkWriteResourceDescriptorsEXT && f_vkCmdBindResourceHeapEXT && f_vkCmdBindSamplerHeapEXT && f_vkWriteSamplerDescriptorsEXT);
+    IM_ASSERT(f_vkCmdBindResourceHeapEXT && f_vkCmdBindSamplerHeapEXT);
 
     VkPhysicalDeviceDescriptorHeapPropertiesEXT heap_properties = {};
     heap_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT;
@@ -369,28 +364,14 @@ static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapIn
     out->RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
     {
         int idx = g_ResourceHeapAlloc.Alloc();
-        if (idx < 0)
-            check_vk_result(VK_ERROR_OUT_OF_POOL_MEMORY);
-        VkImageDescriptorInfoEXT image = {};
-        image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
-        image.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        image.pView = ci;
-        VkResourceDescriptorInfoEXT resource = {};
-        resource.sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT;
-        resource.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        resource.data.pImage = &image;
-        VkHostAddressRangeEXT addr = g_ResourceHeapAlloc.GetDescriptorAddressForIdx(idx);
-        check_vk_result(f_vkWriteResourceDescriptorsEXT(g_Device, 1, &resource, &addr));
+        check_vk_result(idx >= 0 ? g_ResourceHeapAlloc.WriteImage(idx, ci) : VK_ERROR_OUT_OF_POOL_MEMORY);
         return (uint32_t)idx;
     };
     out->UnregisterImageFn = [](void*, uint32_t idx) { g_ResourceHeapAlloc.Free((int)idx); };
     out->RegisterSamplerFn = [](void*, const VkSamplerCreateInfo* ci)
     {
         int idx = g_SamplerHeapAlloc.Alloc();
-        if (idx < 0)
-            check_vk_result(VK_ERROR_OUT_OF_POOL_MEMORY);
-        VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.GetDescriptorAddressForIdx(idx);
-        check_vk_result(f_vkWriteSamplerDescriptorsEXT(g_Device, 1, ci, &addr));
+        check_vk_result(idx >= 0 ? g_SamplerHeapAlloc.WriteSampler(idx, ci) : VK_ERROR_OUT_OF_POOL_MEMORY);
         return (uint32_t)idx;
     };
     out->UnregisterSamplerFn = [](void*, uint32_t idx) { g_SamplerHeapAlloc.Free((int)idx); };
@@ -435,8 +416,8 @@ static void CleanupVulkan()
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
     if (g_UsingDescriptorHeap)
     {
-        g_ResourceHeapAlloc.Destroy(g_Device, g_Allocator);
-        g_SamplerHeapAlloc.Destroy(g_Device, g_Allocator);
+        g_ResourceHeapAlloc.Destroy(g_Allocator);
+        g_SamplerHeapAlloc.Destroy(g_Allocator);
     }
     else
 #endif
