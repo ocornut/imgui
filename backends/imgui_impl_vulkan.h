@@ -104,7 +104,7 @@ struct ImGui_ImplVulkan_PipelineInfo
 // - Set ImGui_ImplVulkan_InitInfo::UseDescriptorHeap to true and fill in DescriptorHeapInfo. Leave DescriptorPool / DescriptorPoolSize unset.
 // - Call ImGui_ImplVulkan_LoadFunctions() before creating heaps with ImGui_ImplVulkanH_HeapAllocator and before ImGui_ImplVulkan_Init().
 //   This is required even with Vulkan prototypes or Volk. See example_glfw_vulkan.
-// - Bind both heaps with vkCmdBindResourceHeapEXT() and vkCmdBindSamplerHeapEXT() before calling ImGui_ImplVulkan_RenderDrawData().
+// - Before calling ImGui_ImplVulkan_RenderDrawData(), bind both heaps yourself or call ImGui_ImplVulkan_BindDescriptorHeaps().
 // - Enabling this mode is not strictly required to render Dear ImGui in a heap-based application: switching to descriptor sets and back is possible, but it
 //   invalidates binding state and may incur substantial synchronization costs on some implementations. Khronos recommends keeping the same heaps bound where possible.
 // - The application owns heap slots via Register*/Unregister* callbacks (similar to DX12 Backend's SrvDescriptorAllocFn/FreeFn).
@@ -122,6 +122,10 @@ struct ImGui_ImplVulkan_DescriptorHeapInfo
     uint32_t (*RegisterSamplerFn)(void* user_data, const VkSamplerCreateInfo*);   // Sampler index 0 is valid regardless of ImTextureID_Invalid.
     void     (*UnregisterSamplerFn)(void* user_data, uint32_t idx);
     void*    UserData;                                                            // If provided, must remain valid while callbacks may use it.
+
+    // Required for ImGui_ImplVulkan_BindDescriptorHeaps(). Keep both structures alive until shutdown.
+    const VkBindHeapInfoEXT* ResourceHeapBindInfo;
+    const VkBindHeapInfoEXT* SamplerHeapBindInfo;
 };
 #endif
 
@@ -196,12 +200,16 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_CreateMainPipeline(const ImGui_
 // (Advanced) Use e.g. if you need to precisely control the timing of texture updates (e.g. for staged rendering), by setting ImDrawData::Textures = nullptr to handle this manually.
 IMGUI_IMPL_API void             ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex);
 
-// Register a texture: Pool mode (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
-// - Descriptor pool mode only. Unavailable when InitInfo::UseDescriptorHeap is true.
+// (Descriptor Pool Mode) Register a texture (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkImageView image_view, VkImageLayout image_layout);
 IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set);
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
+#endif
+
+// (Descriptor Heap Mode) Helper to bind both heaps. Skip this call if both heaps are already bound on this command buffer.
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+IMGUI_IMPL_API void             ImGui_ImplVulkan_BindDescriptorHeaps(VkCommandBuffer command_buffer);
 #endif
 
 // Load Vulkan functions before Init(). Required for descriptor heaps, including with Vulkan prototypes or Volk.

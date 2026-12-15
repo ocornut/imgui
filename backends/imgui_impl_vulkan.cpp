@@ -261,6 +261,8 @@ IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_DEF)
     PFN_vkCmdEndRenderingKHR    pfn_vkCmdEndRenderingKHR;
 #endif
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    PFN_vkCmdBindResourceHeapEXT        pfn_vkCmdBindResourceHeapEXT;
+    PFN_vkCmdBindSamplerHeapEXT         pfn_vkCmdBindSamplerHeapEXT;
     PFN_vkCmdPushDataEXT                pfn_vkCmdPushDataEXT;
     PFN_vkGetBufferDeviceAddress        pfn_vkGetBufferDeviceAddress;
     PFN_vkWriteResourceDescriptorsEXT   pfn_vkWriteResourceDescriptorsEXT;
@@ -1624,10 +1626,12 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 #endif
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-    // The heap allocator may be used before Init(). Before Vulkan 1.2 the core function may be non-null but must not be called.
+    g_Functions.pfn_vkCmdBindResourceHeapEXT = reinterpret_cast<PFN_vkCmdBindResourceHeapEXT>(loader_func("vkCmdBindResourceHeapEXT", user_data));
+    g_Functions.pfn_vkCmdBindSamplerHeapEXT = reinterpret_cast<PFN_vkCmdBindSamplerHeapEXT>(loader_func("vkCmdBindSamplerHeapEXT", user_data));
     g_Functions.pfn_vkCmdPushDataEXT = reinterpret_cast<PFN_vkCmdPushDataEXT>(loader_func("vkCmdPushDataEXT", user_data));
     g_Functions.pfn_vkWriteResourceDescriptorsEXT = reinterpret_cast<PFN_vkWriteResourceDescriptorsEXT>(loader_func("vkWriteResourceDescriptorsEXT", user_data));
     g_Functions.pfn_vkWriteSamplerDescriptorsEXT = reinterpret_cast<PFN_vkWriteSamplerDescriptorsEXT>(loader_func("vkWriteSamplerDescriptorsEXT", user_data));
+    // The heap allocator may be used before Init(). Before Vulkan 1.2 the core function may be non-null but must not be called.
     g_Functions.pfn_vkGetBufferDeviceAddress = (api_version >= VK_API_VERSION_1_2) ? reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddress", user_data)) : nullptr;
     if (g_Functions.pfn_vkGetBufferDeviceAddress == nullptr)
         g_Functions.pfn_vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(loader_func("vkGetBufferDeviceAddressKHR", user_data));
@@ -1640,8 +1644,11 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 
 bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 {
+    ImGuiIO& io = ImGui::GetIO();
+    IMGUI_CHECKVERSION();
     IM_ASSERT(g_FunctionsLoaded && "Need to call ImGui_ImplVulkan_LoadFunctions() if IMGUI_IMPL_VULKAN_NO_PROTOTYPES or VK_NO_PROTOTYPES are set!");
     IM_ASSERT((g_Functions.Device == VK_NULL_HANDLE || g_Functions.Device == info->Device) && "Call ImGui_ImplVulkan_LoadFunctions() again when switching devices!");
+    IM_ASSERT(io.BackendRendererUserData == nullptr && "Already initialized a renderer backend!");
 
     if (info->UseDescriptorHeap)
     {
@@ -1657,10 +1664,6 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
 
     if (info->ApiVersion == 0)
         info->ApiVersion = ImGui_ImplVulkan_GetDefaultApiVersion();
-
-    ImGuiIO& io = ImGui::GetIO();
-    IMGUI_CHECKVERSION();
-    IM_ASSERT(io.BackendRendererUserData == nullptr && "Already initialized a renderer backend!");
 
     // Setup backend capabilities flags
     ImGui_ImplVulkan_Data* bd = IM_NEW(ImGui_ImplVulkan_Data)();
@@ -1805,6 +1808,19 @@ void ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set)
     VkDescriptorPool pool = bd->DescriptorPool ? bd->DescriptorPool : v->DescriptorPool;
     vkFreeDescriptorSets(v->Device, pool, 1, &descriptor_set);
 }
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+void ImGui_ImplVulkan_BindDescriptorHeaps(VkCommandBuffer command_buffer)
+{
+    ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
+    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+    IM_ASSERT(v->UseDescriptorHeap);
+    IM_ASSERT(v->DescriptorHeapInfo.ResourceHeapBindInfo != nullptr && v->DescriptorHeapInfo.SamplerHeapBindInfo != nullptr);
+    IM_ASSERT(bd->Functions.pfn_vkCmdBindResourceHeapEXT != nullptr && bd->Functions.pfn_vkCmdBindSamplerHeapEXT != nullptr);
+    bd->Functions.pfn_vkCmdBindResourceHeapEXT(command_buffer, v->DescriptorHeapInfo.ResourceHeapBindInfo);
+    bd->Functions.pfn_vkCmdBindSamplerHeapEXT(command_buffer, v->DescriptorHeapInfo.SamplerHeapBindInfo);
+}
+#endif
 
 void ImGui_ImplVulkan_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkan_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator)
 {

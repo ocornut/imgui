@@ -65,8 +65,6 @@ static const int      APP_RESOURCE_HEAP_SIZE = 64;
 static const int      APP_SAMPLER_HEAP_SIZE = 64;
 static ImGui_ImplVulkanH_HeapAllocator      g_ResourceHeapAlloc;
 static ImGui_ImplVulkanH_HeapAllocator      g_SamplerHeapAlloc;
-static PFN_vkCmdBindResourceHeapEXT         f_vkCmdBindResourceHeapEXT = nullptr; // Explicitly loaded VK_EXT_descriptor_heap entry points (functions are not exported by most loaders)
-static PFN_vkCmdBindSamplerHeapEXT          f_vkCmdBindSamplerHeapEXT = nullptr;
 static void SetupVulkanDescriptorHeaps();
 #endif
 
@@ -269,10 +267,6 @@ static void SetupVulkanDescriptorHeaps()
         exit(1);
     }
 
-    f_vkCmdBindResourceHeapEXT = reinterpret_cast<PFN_vkCmdBindResourceHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindResourceHeapEXT"));
-    f_vkCmdBindSamplerHeapEXT = reinterpret_cast<PFN_vkCmdBindSamplerHeapEXT>(vkGetDeviceProcAddr(g_Device, "vkCmdBindSamplerHeapEXT"));
-    IM_ASSERT(f_vkCmdBindResourceHeapEXT && f_vkCmdBindSamplerHeapEXT);
-
     VkPhysicalDeviceDescriptorHeapPropertiesEXT heap_properties = {};
     heap_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT;
     VkPhysicalDeviceProperties2 properties2 = {};
@@ -290,8 +284,10 @@ static void SetupVulkanDescriptorHeaps()
 
 // Allocating descriptors is up to the application (like DX12's SrvDescriptorAllocFn/FreeFn)
 // ImTextureID = heap index from RegisterImageFn(). Our helper allocator skips ImTextureID_Invalid.
-static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapInfo* out)
+static void SetupVulkanDescriptorHeapInfo(ImGui_ImplVulkan_DescriptorHeapInfo* out)
 {
+    out->ResourceHeapBindInfo = &g_ResourceHeapAlloc.BindInfo;
+    out->SamplerHeapBindInfo = &g_SamplerHeapAlloc.BindInfo;
     out->UserData = nullptr;
     out->RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
     {
@@ -410,8 +406,7 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
     }
 
 #if APP_USE_VULKAN_DESCRIPTOR_HEAP
-    f_vkCmdBindResourceHeapEXT(fd->CommandBuffer, &g_ResourceHeapAlloc.BindInfo);
-    f_vkCmdBindSamplerHeapEXT(fd->CommandBuffer, &g_SamplerHeapAlloc.BindInfo);
+    ImGui_ImplVulkan_BindDescriptorHeaps(fd->CommandBuffer);
 #endif
 
     // Record Dear ImGui primitives into command buffer
@@ -535,7 +530,7 @@ int main(int, char**)
 #if APP_USE_VULKAN_DESCRIPTOR_HEAP
     init_info.ApiVersion = APP_HEAP_API_VERSION;
     init_info.UseDescriptorHeap = true;
-    SetupVulkanDescriptorHeapsHandlers(&init_info.DescriptorHeapInfo);
+    SetupVulkanDescriptorHeapInfo(&init_info.DescriptorHeapInfo);
 #endif
     ImGui_ImplVulkan_Init(&init_info);
 
