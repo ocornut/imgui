@@ -2299,9 +2299,11 @@ void ImDrawList::_AddRectTinyRounding(const ImVec2& p_min, const ImVec2& p_max, 
             IM_APPEND_VTX(outer_x, outer_y, outer_uv, col);
         }
 
-        const int stem_idx = (int)_VtxCurrentIdx;
+        // Indices from arc_idx rather than re-reading _VtxCurrentIdx: MSVC 14.44 /O2 reused the value read before the
+        // arc loop (stem_idx == arc_idx), joining the corners across the rectangle.
+        const int stem_idx = arc_idx + (is_rounded ? arc_point_count : 1);
         IM_APPEND_VTX(stem_x, stem_y, stem_uv, col);
-        const int inner_idx = (int)_VtxCurrentIdx;
+        const int inner_idx = stem_idx + 1;
         IM_APPEND_VTX(inner_x, inner_y, inner_uv, col);
 
         // Arc
