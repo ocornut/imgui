@@ -108,7 +108,7 @@ struct ImGui_ImplVulkan_PipelineInfo
 // - Enabling this mode is not strictly required to render Dear ImGui in a heap-based application: switching to descriptor sets and back is possible, but it
 //   invalidates binding state and may incur substantial synchronization costs on some implementations. Khronos recommends keeping the same heaps bound where possible.
 // - The application owns heap slots via Register*/Unregister* callbacks (similar to DX12 Backend's SrvDescriptorAllocFn/FreeFn).
-// - ImTextureID is the heap index returned by RegisterImageFn(). Index 0 is usually reserved (as ImTextureID_Invalid is usually set to 0).
+// - ImTextureID is the heap index returned by RegisterImageFn(). To use index 0, `#define ImTextureID_Invalid (ImTextureID)-1` in your imconfig.h file.
 // - Requires VK_EXT_descriptor_heap in your Vulkan headers, which sets IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP.
 // - Device extensions/features that the application must enable, in addition to support in Vulkan Headers 1.4.341.1+
 //   - VK_EXT_descriptor_heap (feature: descriptorHeap).
@@ -119,7 +119,7 @@ struct ImGui_ImplVulkan_DescriptorHeapInfo
 {
     uint32_t (*RegisterImageFn)(void* user_data, const VkImageViewCreateInfo*);   // Return heap index used as ImTextureID
     void     (*UnregisterImageFn)(void* user_data, uint32_t idx);
-    uint32_t (*RegisterSamplerFn)(void* user_data, const VkSamplerCreateInfo*);   // Indices may be 0 (not used as ImTextureID)
+    uint32_t (*RegisterSamplerFn)(void* user_data, const VkSamplerCreateInfo*);   // Sampler index 0 is valid regardless of ImTextureID_Invalid.
     void     (*UnregisterSamplerFn)(void* user_data, uint32_t idx);
     void*    UserData;                                                            // If provided, must remain valid while callbacks may use it.
 };
@@ -173,7 +173,7 @@ struct ImGui_ImplVulkan_InitInfo
     VkShaderModuleCreateInfo        CustomShaderFragCreateInfo;
 
     // (Optional) If set, use VK_EXT_descriptor_heap (app-owned Register*/Unregister* callbacks; see comment above).
-    // ImTextureID = RegisterImageFn(...) heap index (non-zero). ImGui_ImplVulkan_AddTexture() is unavailable in this mode.
+    // RegisterImageFn() must return a heap index distinct from ImTextureID_Invalid. ImGui_ImplVulkan_AddTexture() is unavailable in this mode.
     // App must enable the device extensions/features listed under "About descriptor heap".
     bool                               UseDescriptorHeap;
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP

@@ -31,7 +31,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
-//  2026-XX-XX: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::UseDescriptorHeap and DescriptorHeapInfo (app-owned Register*/Unregister* callbacks). ImTextureID is a non-zero heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
+//  2026-XX-XX: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::UseDescriptorHeap and DescriptorHeapInfo (app-owned Register*/Unregister* callbacks). ImTextureID is a heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
 //  2026-XX-XX: Vulkan: Added ImGui_ImplVulkanH_HeapAllocator to facilitate examples using VK_EXT_descriptor_heap mode.
 //  2026-12-15: Fixed leaking 2 sampler descriptor sets on shutdown when using a user-provided descriptor pool. Avoid recreating the internal descriptor pool on repeated calls to ImGui_ImplVulkan_CreateDeviceObjects().
 //  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
@@ -853,14 +853,14 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
 
                 // Bind the image descriptor set or push the image heap index.
                 ImTextureID image_id = pcmd->GetTexID();
+                IM_ASSERT(image_id != ImTextureID_Invalid);
                 if (image_id != last_image_id)
                 {
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
                     if (v->UseDescriptorHeap)
                     {
-                        // ImTextureID is the heap index. Index 0 is ImTextureID_Invalid / reserved.
+                        // ImTextureID = heap index
                         uint32_t heap_index = (uint32_t)(ImU64)image_id;
-                        IM_ASSERT(heap_index != 0 && "ImTextureID 0 is invalid in descriptor-heap mode (RegisterImageFn must not return 0)");
                         VkPushDataInfoEXT push_info = {};
                         push_info.sType = VK_STRUCTURE_TYPE_PUSH_DATA_INFO_EXT;
                         push_info.data.address = &heap_index;
@@ -871,6 +871,7 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                     else
 #endif
                     {
+                        // ImTextureID = VkDescriptorSet
                         VkDescriptorSet image_ds = (VkDescriptorSet)image_id;
                         vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, &image_ds, 0, nullptr);
                     }
@@ -984,10 +985,10 @@ void ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex)
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
         if (v->UseDescriptorHeap)
         {
-            backend_tex->DescriptorHeapIndex =
-                v->DescriptorHeapInfo.RegisterImageFn(v->DescriptorHeapInfo.UserData, &info);
-            IM_ASSERT(backend_tex->DescriptorHeapIndex != 0 && "RegisterImageFn must not return 0 (reserved as ImTextureID_Invalid)");
-            tex->SetTexID((ImTextureID)(ImU64)backend_tex->DescriptorHeapIndex);
+            backend_tex->DescriptorHeapIndex = v->DescriptorHeapInfo.RegisterImageFn(v->DescriptorHeapInfo.UserData, &info);
+            ImTextureID tex_id = (ImTextureID)(ImU64)backend_tex->DescriptorHeapIndex;
+            IM_ASSERT(tex_id != ImTextureID_Invalid && "RegisterImageFn must not return ImTextureID_Invalid!");
+            tex->SetTexID(tex_id);
         }
         else
 #endif
@@ -1891,10 +1892,10 @@ VkResult ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevi
     Capacity = capacity;
     Stride = descriptor_size;
 
-    // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
+    // Reserve the slot corresponding to ImTextureID_Invalid (default is 0).
     FreeIndices.reserve(capacity);
     for (int n = capacity - 1; n >= 0; n--)
-        if (n != (int)ImTextureID_Invalid)
+        if ((ImTextureID)(ImU64)n != ImTextureID_Invalid)
             FreeIndices.push_back(n);
     return VK_SUCCESS;
 }

@@ -289,7 +289,7 @@ static void SetupVulkanDescriptorHeaps()
 }
 
 // Allocating descriptors is up to the application (like DX12's SrvDescriptorAllocFn/FreeFn)
-// ImTextureID = heap index from RegisterImageFn(); index 0 is reserved (ImTextureID_Invalid).
+// ImTextureID = heap index from RegisterImageFn(). Our helper allocator skips ImTextureID_Invalid.
 static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapInfo* out)
 {
     out->UserData = nullptr;
