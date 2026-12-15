@@ -2305,7 +2305,13 @@ void ImDrawList::_AddRectTinyRounding(const ImVec2& p_min, const ImVec2& p_max, 
             IM_APPEND_VTX(outer_x, outer_y, outer_uv, col);
         }
 
+#if defined(_MSC_VER) && _MSC_VER >= 1944 /*&& _MSC_VER < 1952*/ && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(__clang__)
+        // Workaround for MSVC x64 /O2 bug (#9651 + https://developercommunity.visualstudio.com/t/11187827)
+        // Introduced in MSVC 19.44 (VS 2022 17.14). Not fixed as of MSVC 19.52 (VS 2026 18.13)
+        const int stem_idx = arc_idx + (is_rounded ? arc_point_count : 1);
+#else
         const int stem_idx = (int)_VtxCurrentIdx;
+#endif
         IM_APPEND_VTX(stem_x, stem_y, stem_uv, col);
         const int inner_idx = (int)_VtxCurrentIdx;
         IM_APPEND_VTX(inner_x, inner_y, inner_uv, col);

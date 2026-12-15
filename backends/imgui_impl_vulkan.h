@@ -2,7 +2,11 @@
 // This needs to be used along with a Platform Backend (e.g. GLFW, SDL, Win32, custom..)
 
 // Implemented features:
-//  [!] Renderer: User texture binding. Use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as a texture identifier. Call ImGui_ImplVulkan_AddTexture() to register one. Read the FAQ about ImTextureID/ImTextureRef + https://github.com/ocornut/imgui/pull/914 for discussions.
+//  [!] Renderer: User texture binding. Two modes of operation are supported:
+//      - Descriptor-pool mode: use a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE 'VkDescriptorSet' as texture identifier. Register via ImGui_ImplVulkan_AddTexture().
+//      - Descriptor-heap mode (VK_EXT_descriptor_heap): use a heap index (ImTextureID); index 0 is usually reserved unless redefining ImTextureID_Invalid.
+//        Set ImGui_ImplVulkan_InitInfo::UseDescriptorHeap to true and fill in DescriptorHeapInfo.
+//      Read the FAQ about ImTextureID/ImTextureRef + #914 and #9506 for discussions.
 //  [X] Renderer: Large meshes support (64k+ vertices) even with 16-bit indices (ImGuiBackendFlags_RendererHasVtxOffset).
 //  [X] Renderer: Texture update support for the dynamic font atlas (ImGuiBackendFlags_RendererHasTextures).
 //  [X] Renderer: Expose selected render state for draw callbacks to use. Access with ImGui_ImplVulkan_GetRenderState().
@@ -77,6 +81,9 @@
 #if defined(VK_VERSION_1_3) || defined(VK_KHR_dynamic_rendering)
 #define IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
 #endif
+#if defined(VK_EXT_descriptor_heap)
+#define IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+#endif
 
 // Backend uses a small number of descriptors per font atlas + as many as additional calls done to ImGui_ImplVulkan_AddTexture().
 #define IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE   (8)     // Minimum per atlas
@@ -100,15 +107,46 @@ struct ImGui_ImplVulkan_PipelineInfo
     VkImageUsageFlags               SwapChainImageUsage;            // Extra flags for vkCreateSwapchainKHR() calls for secondary viewports. We automatically add VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT. You can add e.g. VK_IMAGE_USAGE_TRANSFER_SRC_BIT if you need to capture from viewports.
 };
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+// - Set ImGui_ImplVulkan_InitInfo::UseDescriptorHeap to true and fill in DescriptorHeapInfo. Leave DescriptorPool / DescriptorPoolSize unset.
+// - Call ImGui_ImplVulkan_LoadFunctions() before creating heaps with ImGui_ImplVulkanH_HeapAllocator and before ImGui_ImplVulkan_Init().
+//   This is required even with Vulkan prototypes or Volk. See example_glfw_vulkan.
+// - Before calling ImGui_ImplVulkan_RenderDrawData(), bind both heaps yourself or call ImGui_ImplVulkan_BindDescriptorHeaps().
+// - Enabling this mode is not strictly required to render Dear ImGui in a heap-based application: switching to descriptor sets and back is possible, but it
+//   invalidates binding state and may incur substantial synchronization costs on some implementations. Khronos recommends keeping the same heaps bound where possible.
+// - The application owns heap slots via Register*/Unregister* callbacks (similar to DX12 Backend's SrvDescriptorAllocFn/FreeFn).
+// - ImTextureID is the heap index returned by RegisterImageFn(). To use index 0, `#define ImTextureID_Invalid (ImTextureID)-1` in your imconfig.h file.
+// - Requires VK_EXT_descriptor_heap in your Vulkan headers, which sets IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP.
+// - Device extensions/features that the application must enable, in addition to support in Vulkan Headers 1.4.341.1+
+//   - VK_EXT_descriptor_heap (feature: descriptorHeap).
+//   - VK_KHR_maintenance5, VK_KHR_extended_flags or Vulkan 1.4+ for the descriptor heap pipeline flag.
+//   - VK_KHR_buffer_device_address, or Vulkan 1.2+ where BDA is core (formal dependency; enable the bufferDeviceAddress feature either way).
+//   - VK_KHR_shader_untyped_pointers (feature: shaderUntypedPointers) for the default heap fragment shader.
+struct ImGui_ImplVulkan_DescriptorHeapInfo
+{
+    uint32_t (*RegisterImageFn)(void* user_data, const VkImageViewCreateInfo*);   // Return heap index used as ImTextureID
+    void     (*UnregisterImageFn)(void* user_data, uint32_t idx);
+    uint32_t (*RegisterSamplerFn)(void* user_data, const VkSamplerCreateInfo*);   // Sampler index 0 is valid regardless of ImTextureID_Invalid.
+    void     (*UnregisterSamplerFn)(void* user_data, uint32_t idx);
+    void*    UserData;                                                            // If provided, must remain valid while callbacks may use it.
+
+    // Required for ImGui_ImplVulkan_BindDescriptorHeaps(). Keep both structures alive until shutdown.
+    const VkBindHeapInfoEXT* ResourceHeapBindInfo;
+    const VkBindHeapInfoEXT* SamplerHeapBindInfo;
+};
+#endif
+
 // Initialization data, for ImGui_ImplVulkan_Init()
 // [Please zero-clear before use!]
 // - About descriptor pool:
-//   - A VkDescriptorPool should be created with VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-//     and must contain a pool size large enough to hold a small number of VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER descriptors.
+//   - A VkDescriptorPool must be created with VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, and must
+//     contain room for enough VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE and VK_DESCRIPTOR_TYPE_SAMPLER descriptors (see IMGUI_IMPL_VULKAN_MINIMUM_* above).
 //   - As a convenience, by setting DescriptorPoolSize > 0 the backend will create one for you.
 // - About dynamic rendering:
 //   - When using dynamic rendering, set UseDynamicRendering=true + fill PipelineInfoMain.PipelineRenderingCreateInfo structure.
 //   - PipelineRenderingCreateInfo may describe multiple color attachments: we render to the first one and leave the others untouched. This requires the 'independentBlend' device feature.
+// - About descriptor heap:
+//   - Read comment for ImGui_ImplVulkan_DescriptorHeapInfo above.
 struct ImGui_ImplVulkan_InitInfo
 {
     uint32_t                        ApiVersion;                 // Fill with API version of Instance, e.g. VK_API_VERSION_1_3 or your value of VkApplicationInfo::apiVersion. May be lower than header version (VK_HEADER_VERSION_COMPLETE)
@@ -145,6 +183,14 @@ struct ImGui_ImplVulkan_InitInfo
     // - Shader inputs/outputs need to match ours. Code/data pointed to by the structure needs to survive for the whole duration of backend usage.
     VkShaderModuleCreateInfo        CustomShaderVertCreateInfo;
     VkShaderModuleCreateInfo        CustomShaderFragCreateInfo;
+
+    // (Optional) If set, use VK_EXT_descriptor_heap (app-owned Register*/Unregister* callbacks; see comment above).
+    // RegisterImageFn() must return a heap index distinct from ImTextureID_Invalid. ImGui_ImplVulkan_AddTexture() is unavailable in this mode.
+    // App must enable the device extensions/features listed under "About descriptor heap".
+    bool                               UseDescriptorHeap;
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    ImGui_ImplVulkan_DescriptorHeapInfo DescriptorHeapInfo;
+#endif
 };
 
 // Follow "Getting Started" link and check examples/ folder to learn about using backends!
@@ -162,17 +208,29 @@ IMGUI_IMPL_API void             ImGui_ImplVulkan_CreateMainPipeline(const ImGui_
 // (Advanced) Use e.g. if you need to precisely control the timing of texture updates (e.g. for staged rendering), by setting ImDrawData::Textures = nullptr to handle this manually.
 IMGUI_IMPL_API void             ImGui_ImplVulkan_UpdateTexture(ImTextureData* tex);
 
-// Register a texture (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
+// (Descriptor Pool Mode) Register a texture (VkDescriptorSet for a VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE == ImTextureID)
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkImageView image_view, VkImageLayout image_layout);
 IMGUI_IMPL_API void             ImGui_ImplVulkan_RemoveTexture(VkDescriptorSet descriptor_set);
-
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 IMGUI_IMPL_API VkDescriptorSet  ImGui_ImplVulkan_AddTexture(VkSampler sampler, VkImageView image_view, VkImageLayout image_layout); // Ignore VkSampler
 #endif
 
-// Optional: load Vulkan functions with a custom function loader
-// This is only useful with IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES
-IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
+// (Descriptor Heap Mode) Helper to bind both heaps. Skip this call if both heaps are already bound on this command buffer.
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+IMGUI_IMPL_API void             ImGui_ImplVulkan_BindDescriptorHeaps(VkCommandBuffer command_buffer);
+#endif
+
+// Load Vulkan functions before Init(). Required for descriptor heaps, including with Vulkan prototypes or Volk.
+// With Vulkan prototypes or Volk, LoadFunctions(api_version, device, nullptr) uses vkGetDeviceProcAddr().
+// With IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES (except Volk), you must supply a loader_func that resolves
+// both instance and device functions. With a custom loader, device may be VK_NULL_HANDLE before device creation.
+// Init() copies the last loaded function table into the current context. If you use LoadFunctions(), call it again before
+// using helpers or calling Init() for a different VkDevice. Make the new context current (or clear the current context
+// for pre-init helpers). Switching between initialized contexts requires no reload.
+IMGUI_IMPL_API bool             ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
+#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+inline bool                     ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, PFN_vkVoidFunction(*loader_func)(const char*, void*), void* user_data = nullptr) { return ImGui_ImplVulkan_LoadFunctions(api_version, VK_NULL_HANDLE, loader_func, user_data); }
+#endif
 
 // [BETA] Selected render state data shared with callbacks.
 // This is temporarily stored in GetPlatformIO().Renderer_RenderState during the ImGui_ImplVulkan_RenderDrawData() call.
@@ -182,15 +240,45 @@ struct ImGui_ImplVulkan_RenderState
 {
     VkCommandBuffer     CommandBuffer;
     VkPipeline          Pipeline;
-    VkPipelineLayout    PipelineLayout;
+    VkPipelineLayout    PipelineLayout; // VK_NULL_HANDLE in descriptor heap mode.
 };
 IMGUI_IMPL_API ImGui_ImplVulkan_RenderState* ImGui_ImplVulkan_GetRenderState();
 
 //-------------------------------------------------------------------------
-// Internal / Miscellaneous Vulkan Helpers
+// (Optional) Simple free-list allocator to use Descriptor-Heap Mode
+// Used by our example's main.cpp.
 //-------------------------------------------------------------------------
-// Used by example's main.cpp. Used by multi-viewport features. PROBABLY NOT used by your own engine/app.
-//
+// THIS IS SAMPLE HELPER CODE AND IS NOT MEANT TO BE BULLET-PROOF.
+//-------------------------------------------------------------------------
+
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+struct ImGui_ImplVulkanH_HeapAllocator
+{
+    // Members
+    VkDevice            Device = VK_NULL_HANDLE;
+    VkBuffer            Buffer = VK_NULL_HANDLE;
+    VkDeviceMemory      Memory = VK_NULL_HANDLE;
+    void*               Mapped = nullptr;
+    VkBindHeapInfoEXT   BindInfo = {};
+    VkDeviceSize        Stride = 0;
+    int                 Capacity = 0;
+    ImVector<int>       FreeIndices;
+
+    // Functions
+    IMGUI_IMPL_API VkResult              Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API void                  Destroy(const VkAllocationCallbacks* allocator);
+    IMGUI_IMPL_API int                   Alloc();
+    IMGUI_IMPL_API void                  Free(int idx);
+    IMGUI_IMPL_API VkResult              WriteImage(int idx, const VkImageViewCreateInfo* ci) const; // Sampled image in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    IMGUI_IMPL_API VkResult              WriteSampler(int idx, const VkSamplerCreateInfo* ci) const;
+    IMGUI_IMPL_API VkHostAddressRangeEXT GetDescriptorAddressForIdx(int idx) const;
+};
+#endif // #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+
+//-------------------------------------------------------------------------
+// Internal / Miscellaneous Vulkan Helpers
+// Used by our example's main.cpp. Used by multi-viewport features. PROBABLY NOT used by your own engine/app.
+//-------------------------------------------------------------------------
 // You probably do NOT need to use or care about those functions.
 // WE DO NOT PROVIDE STRONG GUARANTEES OF BACKWARD/FORWARD COMPATIBILITY.
 // Those functions only exist because:
@@ -215,7 +303,7 @@ IMGUI_IMPL_API void                 ImGui_ImplVulkanH_CreateOrResizeWindow(VkIns
 IMGUI_IMPL_API void                 ImGui_ImplVulkanH_DestroyWindow(VkInstance instance, VkDevice device, ImGui_ImplVulkanH_Window* wd, const VkAllocationCallbacks* allocator);
 IMGUI_IMPL_API VkSurfaceFormatKHR   ImGui_ImplVulkanH_SelectSurfaceFormat(VkPhysicalDevice physical_device, VkSurfaceKHR surface, const VkFormat* request_formats, int request_formats_count, VkColorSpaceKHR request_color_space);
 IMGUI_IMPL_API VkPresentModeKHR     ImGui_ImplVulkanH_SelectPresentMode(VkPhysicalDevice physical_device, VkSurfaceKHR surface, const VkPresentModeKHR* request_modes, int request_modes_count);
-IMGUI_IMPL_API VkPhysicalDevice     ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance);
+IMGUI_IMPL_API VkPhysicalDevice     ImGui_ImplVulkanH_SelectPhysicalDevice(VkInstance instance, bool require_descriptor_heap = false);
 IMGUI_IMPL_API uint32_t             ImGui_ImplVulkanH_SelectQueueFamilyIndex(VkPhysicalDevice physical_device);
 IMGUI_IMPL_API int                  ImGui_ImplVulkanH_GetMinImageCountFromPresentMode(VkPresentModeKHR present_mode);
 IMGUI_IMPL_API ImGui_ImplVulkanH_Window* ImGui_ImplVulkanH_GetWindowDataFromViewport(ImGuiViewport* viewport); // Access to Vulkan objects associated with a viewport (e.g. to export a screenshot)

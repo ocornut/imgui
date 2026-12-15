@@ -41,6 +41,10 @@ HOW TO UPDATE?
 
 Breaking Changes:
 
+- Backends:
+  - Vulkan: added `VkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`
+    Kept inline redirection function.
+
 Other Changes:
 
 - Windows:
@@ -83,6 +87,11 @@ Other Changes:
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
+- DrawList:
+  - AddRect(): workaround for a MSVC /O2 compiler bug introduced in MSVC 19.44 (VS2022 17.14+)
+    which corrupted output in the `_AddRectTinyRounding()` path. (#9651) [@soufianekhiat]
+    The bug was reported to Visual Studio team as:
+      https://developercommunity.visualstudio.com/t/MSVC-C-x64-O2-loop-unrolling-returns/11187827
 - Demo:
   - Fixed "Examples->Constrained-resizing window" using ResizeAxisMask` hint: allow
     shrinking the Square example from borders; allow resizing the Aspect Ratio example
@@ -101,9 +110,37 @@ Other Changes:
     which allows `SDL_SetHint(SDL_HINT_KEYCODE_OPTIONS, "hide_numpad")` to work.
     Reverts 1.91.0 change following early SDL3 api as `SDLK_KP_xxx` values were
     reintroduced shortly after. (#9627, #7761, #7762)
+  - Vulkan: added support for using descriptor heaps (VK_EXT_descriptor_heap):
+    (#9506, #9374, #9437, #914) [@janagor, @achaulk, @ocornut]
+    - Changes semantic of `ImTextureID`:
+      - In descriptor pool mode:
+        - ImTextureID = VkDescriptorSet to VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+        - need registration via `ImGui_ImplVulkan_AddTexture()`/`ImGui_ImplVulkan_RemoveTexture()`
+      - In descriptor heap mode *NEW*:
+        - ImTextureID = heap index into your image/sampler heaps.
+        - no need for texture registration.
+        - note that `ImTextureID_Invalid` becomes an invalid values for textures.
+          it defualts to 0 but may be redefined in your imconfig file.
+    - Enable by setting `bool UseDescriptorHeap` and filling `DescriptorHeapInfo`
+      in initialization struct. Application needs to provide handlers for
+      allocating/deallocating images and samplers.
+    - Bind both heaps with `vkCmdBindResourceHeapEXT()`/`vkCmdBindSamplerHeapEXT()`
+      before calling `ImGui_ImplVulkan_RenderDrawData()`.
+    - Backends provide a lightweight optional helper `ImGui_ImplVulkanH_HeapAllocator`
+      which is used by our example but may be ignored in your real application.
+  - Vulkan: store dynamic rendering function pointers per context. With Vulkan
+    prototypes or Volk, `ImGui_ImplVulkan_LoadFunctions(api_version, device, nullptr)`
+    now loads them using `vkGetDeviceProcAddr()`. (#6616)
+  - Vulkan: fixed leaking 2 sampler descriptor sets on shutdown when using a
+    user-provided descriptor pool (Regression in 1.92.8).
+  - Vulkan: avoid recreating the internal descriptor pool on repeated calls
+    to `ImGui_ImplVulkan_CreateDeviceObjects()`.
 - Examples:
   - GLFW/SDL2/SDL3+WebGPU: first request adapter with Core feature level,
     fall back to Compatibility. (#9643) [@johmani]
+  - GLFW/SDL3+Vulkan: added compile-time support for `VK_EXT_descriptor_heap`.
+    (intentionally not included support in SDL2+Vulkan and Win32+Vulkan examples
+    for simplicity). (#9506, #9374, #9437) [@janagor, @achaulk, @ocornut]
 
 Docking+Viewports Branch:
 
