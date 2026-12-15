@@ -336,6 +336,7 @@ struct ImGui_ImplVulkan_Data
     ImVector<VkFormat>          PipelineRenderingCreateInfoColorAttachmentFormats; // Deep copy of format array
 
     // Texture management
+    bool                        SamplersCreated;       // Covers both modes.
     VkSampler                   SamplerLinear;
     VkSampler                   SamplerNearest;
     VkDescriptorSet             SamplerLinearDS;
@@ -1370,11 +1371,14 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
     ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
     VkResult err;
 
-    if (!bd->DescriptorSetLayoutTexture)
-        ImGui_ImplVulkan_CreateDescriptorSetLayout(&bd->DescriptorSetLayoutTexture, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-    if (!bd->DescriptorSetLayoutSampler)
-        ImGui_ImplVulkan_CreateDescriptorSetLayout(&bd->DescriptorSetLayoutSampler, VK_DESCRIPTOR_TYPE_SAMPLER);
-
+    // Create descriptor set layouts and descriptor pool
+    if (!v->UseDescriptorHeap)
+    {
+        if (!bd->DescriptorSetLayoutTexture)
+            ImGui_ImplVulkan_CreateDescriptorSetLayout(&bd->DescriptorSetLayoutTexture, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+        if (!bd->DescriptorSetLayoutSampler)
+            ImGui_ImplVulkan_CreateDescriptorSetLayout(&bd->DescriptorSetLayoutSampler, VK_DESCRIPTOR_TYPE_SAMPLER);
+    }
     if (v->DescriptorPoolSize != 0 && !bd->DescriptorPool)
     {
         IM_ASSERT(v->DescriptorPoolSize >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE);
@@ -1394,7 +1398,7 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
     }
 
     // Create samplers (bilinear sampling is required)
-    if (!bd->SamplerLinear || !bd->SamplerNearest)
+    if (!bd->SamplersCreated)
     {
         VkSamplerCreateInfo info_linear = {};
         info_linear.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -1413,29 +1417,26 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
         info_nearest.minFilter = VK_FILTER_NEAREST;
         info_nearest.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
 
-        err = vkCreateSampler(v->Device, &info_linear, v->Allocator, &bd->SamplerLinear);
-        check_vk_result(err);
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
         if (v->UseDescriptorHeap)
+        {
             bd->DescriptorHeapSamplerLinear = v->DescriptorHeapInfo.RegisterSamplerFn(v->DescriptorHeapInfo.UserData, &info_linear);
-        else
-#endif
-            bd->SamplerLinearDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerLinear);
-        err = vkCreateSampler(v->Device, &info_nearest, v->Allocator, &bd->SamplerNearest);
-        check_vk_result(err);
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-        if (v->UseDescriptorHeap)
             bd->DescriptorHeapSamplerNearest = v->DescriptorHeapInfo.RegisterSamplerFn(v->DescriptorHeapInfo.UserData, &info_nearest);
+        }
         else
 #endif
+        {
+            err = vkCreateSampler(v->Device, &info_linear, v->Allocator, &bd->SamplerLinear);
+            check_vk_result(err);
+            bd->SamplerLinearDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerLinear);
+            err = vkCreateSampler(v->Device, &info_nearest, v->Allocator, &bd->SamplerNearest);
+            check_vk_result(err);
             bd->SamplerNearestDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerNearest);
+        }
+        bd->SamplersCreated = true;
     }
 
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-    if (!bd->PipelineLayout && !v->UseDescriptorHeap)
-#else
-    if (!bd->PipelineLayout)
-#endif
+    if (!v->UseDescriptorHeap && !bd->PipelineLayout)
     {
         // Constants: we are using 'vec2 offset' and 'vec2 scale' instead of a full 3d projection matrix
         VkPushConstantRange push_constants[1] = {};
@@ -1523,17 +1524,32 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
         if (tex->RefCount == 1)
             ImGui_ImplVulkan_DestroyTexture(tex);
 
-    // Free sampler descriptor sets from the user-provided pool. The internal pool is destroyed below.
-    if (!bd->DescriptorPool && bd->SamplerLinearDS)
-        vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerLinearDS);
-    if (!bd->DescriptorPool && bd->SamplerNearestDS)
-        vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerNearestDS);
-    bd->SamplerLinearDS = bd->SamplerNearestDS = VK_NULL_HANDLE;
+    if (bd->SamplersCreated)
+    {
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+        if (v->UseDescriptorHeap)
+        {
+            v->DescriptorHeapInfo.UnregisterSamplerFn(v->DescriptorHeapInfo.UserData, bd->DescriptorHeapSamplerLinear);
+            v->DescriptorHeapInfo.UnregisterSamplerFn(v->DescriptorHeapInfo.UserData, bd->DescriptorHeapSamplerNearest);
+        }
+        else
+#endif
+        {
+            // Free sampler descriptor sets from the user-provided pool. The internal pool is destroyed below.
+            if (!bd->DescriptorPool && bd->SamplerLinearDS)
+                vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerLinearDS);
+            if (!bd->DescriptorPool && bd->SamplerNearestDS)
+                vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerNearestDS);
+            vkDestroySampler(v->Device, bd->SamplerLinear, v->Allocator);
+            vkDestroySampler(v->Device, bd->SamplerNearest, v->Allocator);
+            bd->SamplerLinearDS = bd->SamplerNearestDS = VK_NULL_HANDLE;
+            bd->SamplerLinear = bd->SamplerNearest = VK_NULL_HANDLE;
+        }
+        bd->SamplersCreated = false;
+    }
 
     if (bd->TexCommandBuffer)     { vkFreeCommandBuffers(v->Device, bd->TexCommandPool, 1, &bd->TexCommandBuffer); bd->TexCommandBuffer = VK_NULL_HANDLE; }
     if (bd->TexCommandPool)       { vkDestroyCommandPool(v->Device, bd->TexCommandPool, v->Allocator); bd->TexCommandPool = VK_NULL_HANDLE; }
-    if (bd->SamplerLinear)        { vkDestroySampler(v->Device, bd->SamplerLinear, v->Allocator); bd->SamplerLinear = VK_NULL_HANDLE; }
-    if (bd->SamplerNearest)       { vkDestroySampler(v->Device, bd->SamplerNearest, v->Allocator); bd->SamplerNearest = VK_NULL_HANDLE; }
     if (bd->ShaderModuleVert)     { vkDestroyShaderModule(v->Device, bd->ShaderModuleVert, v->Allocator); bd->ShaderModuleVert = VK_NULL_HANDLE; }
     if (bd->ShaderModuleFrag)     { vkDestroyShaderModule(v->Device, bd->ShaderModuleFrag, v->Allocator); bd->ShaderModuleFrag = VK_NULL_HANDLE; }
     if (bd->DescriptorSetLayoutTexture)  { vkDestroyDescriptorSetLayout(v->Device, bd->DescriptorSetLayoutTexture, v->Allocator); bd->DescriptorSetLayoutTexture = VK_NULL_HANDLE; }
@@ -1541,13 +1557,6 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
     if (bd->PipelineLayout)       { vkDestroyPipelineLayout(v->Device, bd->PipelineLayout, v->Allocator); bd->PipelineLayout = VK_NULL_HANDLE; }
     if (bd->Pipeline)             { vkDestroyPipeline(v->Device, bd->Pipeline, v->Allocator); bd->Pipeline = VK_NULL_HANDLE; }
     if (bd->DescriptorPool)       { vkDestroyDescriptorPool(v->Device, bd->DescriptorPool, v->Allocator); bd->DescriptorPool = VK_NULL_HANDLE; }
-#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-    if (v->UseDescriptorHeap)
-    {
-        v->DescriptorHeapInfo.UnregisterSamplerFn(v->DescriptorHeapInfo.UserData, bd->DescriptorHeapSamplerLinear);
-        v->DescriptorHeapInfo.UnregisterSamplerFn(v->DescriptorHeapInfo.UserData, bd->DescriptorHeapSamplerNearest);
-    }
-#endif
 }
 
 #ifndef IMGUI_IMPL_VULKAN_USE_LOADER
