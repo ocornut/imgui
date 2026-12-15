@@ -85,7 +85,7 @@ static bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properti
     return false;
 }
 
-static void SetupVulkan(ImVector<const char*> instance_extensions)
+static void SetupVulkan(ImVector<const char*>& instance_extensions)
 {
     VkResult err;
 #ifdef IMGUI_IMPL_VULKAN_USE_VOLK
@@ -149,7 +149,11 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
 
     // Select Physical Device (GPU)
     g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
-    IM_ASSERT(g_PhysicalDevice != VK_NULL_HANDLE);
+    if (g_PhysicalDevice == VK_NULL_HANDLE)
+    {
+        fprintf(stderr, "No Vulkan device supports the requested configuration.\n");
+        exit(1);
+    }
 
     // Select graphics queue family
     g_QueueFamily = ImGui_ImplVulkanH_SelectQueueFamilyIndex(g_PhysicalDevice);

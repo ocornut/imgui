@@ -572,8 +572,8 @@ static void ImGui_ImplVulkan_SetupRenderState(ImDrawData* draw_data, VkPipeline 
     viewport.maxDepth = 1.0f;
     vkCmdSetViewport(command_buffer, 0, 1, &viewport);
 
-    // Setup scale and translation:
-    // Our visible imgui space lies from draw_data->DisplayPps (top left) to draw_data->DisplayPos+data_data->DisplaySize (bottom right). DisplayPos is (0,0) for single viewport apps.
+    // Setup scale and translation
+    // Our visible imgui space lies from draw_data->DisplayPos (top left) to draw_data->DisplayPos+draw_data->DisplaySize (bottom right). DisplayPos is (0,0) for single viewport apps.
     float constants[4];
     constants[0] = 2.0f / draw_data->DisplaySize.x; // Scale
     constants[1] = 2.0f / draw_data->DisplaySize.y;
@@ -586,18 +586,14 @@ static void ImGui_ImplVulkan_SetupRenderState(ImDrawData* draw_data, VkPipeline 
 }
 
 // Draw callbacks
-static void ImGui_ImplVulkan_DrawCallback_ResetRenderState(const ImDrawList*, const ImDrawCmd*)     {} // Intentionally empty. Used as an identifier for rendering loop to call its code. Simpler to implement this way.
-static void ImGui_ImplVulkan_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)     { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->RenderState->PipelineLayout, 1, 1, &bd->SamplerLinearDS, 0, nullptr); }
-static void ImGui_ImplVulkan_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*)    { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->RenderState->PipelineLayout, 1, 1, &bd->SamplerNearestDS, 0, nullptr); }
-
-// If you want to use your own sampler, you can create your own callback, access ImGui_ImplVulkan_RenderState for command-buffer and pipeline layout, e.g.
-/*
-void ImGui_ImplVulkan_DrawCallback_SetSamplerCustom(const ImDrawList*, const ImDrawCmd* cmd)
+// If you want to use your own sampler, you can create your own callbacks and access data via ImGui_ImplVulkan_GetRenderState().
+static void ImGui_ImplVulkan_SetSamplerCustom(ImGui_ImplVulkan_Data* bd, VkDescriptorSet sampler_ds)
 {
-    ImGui_ImplVulkan_RenderState* render_state = (ImGui_ImplVulkan_RenderState*)ImGui::GetPlatformIO().Renderer_RenderState;
-    vkCmdBindDescriptorSets(render_state->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, render_state->PipelineLayout, 1, 1, (VkDescriptorSet*)cmd->UserCallbackData, 0, nullptr);
+    vkCmdBindDescriptorSets(bd->RenderState->CommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->RenderState->PipelineLayout, 1, 1, &sampler_ds, 0, nullptr);
 }
-*/
+static void ImGui_ImplVulkan_DrawCallback_ResetRenderState(const ImDrawList*, const ImDrawCmd*)  {} // Intentionally empty. Used as an identifier for rendering loop to call its code. Simpler to implement this way.
+static void ImGui_ImplVulkan_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)  { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerLinearDS); }
+static void ImGui_ImplVulkan_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*) { ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData(); ImGui_ImplVulkan_SetSamplerCustom(bd, bd->SamplerNearestDS); }
 
 // Render function
 void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer command_buffer, VkPipeline pipeline)
@@ -687,7 +683,7 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
 
     // Render command lists
     // (Because we merged all buffers into a single one, we maintain our own offset into them)
-    VkDescriptorSet last_image_view = VK_NULL_HANDLE;
+    ImTextureID last_image_id = ImTextureID_Invalid;
     int global_vtx_offset = 0;
     int global_idx_offset = 0;
     for (const ImDrawList* draw_list : draw_data->CmdLists)
@@ -701,7 +697,7 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                 if (pcmd->UserCallback == ImGui_ImplVulkan_DrawCallback_ResetRenderState)
                 {
                     ImGui_ImplVulkan_SetupRenderState(draw_data, pipeline, command_buffer, rb, fb_width, fb_height);
-                    last_image_view = VK_NULL_HANDLE;
+                    last_image_id = ImTextureID_Invalid;
                 }
                 else
                     pcmd->UserCallback(draw_list, pcmd);
@@ -728,11 +724,14 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                 scissor.extent.height = (uint32_t)clip_max.y - (uint32_t)clip_min.y;
                 vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
-                // Bind DescriptorSets for image view (font or user texture) and samplers
-                VkDescriptorSet image_view = (VkDescriptorSet)pcmd->GetTexID();
-                if (image_view != last_image_view)
-                    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, &image_view, 0, nullptr);
-                last_image_view = image_view;
+                // Bind the image descriptor set (font or user texture)
+                ImTextureID image_id = pcmd->GetTexID();
+                if (image_id != last_image_id)
+                {
+                    VkDescriptorSet image_ds = (VkDescriptorSet)image_id;
+                    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, &image_ds, 0, nullptr);
+                    last_image_id = image_id;
+                }
 
                 // Draw
                 vkCmdDrawIndexed(command_buffer, pcmd->ElemCount, 1, pcmd->IdxOffset + global_idx_offset, pcmd->VtxOffset + global_vtx_offset, 0);
@@ -1015,6 +1014,8 @@ typedef void VkPipelineRenderingCreateInfoKHR;
 static VkPipeline ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAllocationCallbacks* allocator, VkPipelineCache pipelineCache, const ImGui_ImplVulkan_PipelineInfo* info)
 {
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
+    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
+    IM_UNUSED(v);
     ImGui_ImplVulkan_CreateShaderModules(device, allocator);
 
     VkPipelineShaderStageCreateInfo stage[2] = {};
@@ -1075,7 +1076,7 @@ static VkPipeline ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAlloc
     // Blend into the first color attachment. With dynamic rendering, other color attachments of the rendering are left untouched (requires independentBlend feature).
     int color_attachment_count = 1;
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-    if (bd->VulkanInitInfo.UseDynamicRendering && info->PipelineRenderingCreateInfo.colorAttachmentCount > 1)
+    if (v->UseDynamicRendering && info->PipelineRenderingCreateInfo.colorAttachmentCount > 1)
         color_attachment_count = (int)info->PipelineRenderingCreateInfo.colorAttachmentCount;
 #endif
     ImVector<VkPipelineColorBlendAttachmentState> color_attachment;
@@ -1123,7 +1124,7 @@ static VkPipeline ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAlloc
     create_info.subpass = info->Subpass;
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
-    if (bd->VulkanInitInfo.UseDynamicRendering)
+    if (v->UseDynamicRendering)
     {
         IM_ASSERT(info->PipelineRenderingCreateInfo.sType == VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR && "PipelineRenderingCreateInfo::sType must be VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR");
         IM_ASSERT(info->PipelineRenderingCreateInfo.pNext == nullptr && "PipelineRenderingCreateInfo::pNext must be nullptr");
@@ -1213,25 +1214,27 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
     // Create samplers (bilinear sampling is required)
     if (!bd->SamplerLinear || !bd->SamplerNearest)
     {
-        VkSamplerCreateInfo info = {};
-        info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        info.magFilter = VK_FILTER_LINEAR;
-        info.minFilter = VK_FILTER_LINEAR;
-        info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        info.minLod = -1000;
-        info.maxLod = 1000;
-        info.maxAnisotropy = 1.0f;
-        err = vkCreateSampler(v->Device, &info, v->Allocator, &bd->SamplerLinear);
+        VkSamplerCreateInfo info_linear = {};
+        info_linear.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        info_linear.magFilter = VK_FILTER_LINEAR;
+        info_linear.minFilter = VK_FILTER_LINEAR;
+        info_linear.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        info_linear.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        info_linear.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        info_linear.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        info_linear.minLod = -1000;
+        info_linear.maxLod = 1000;
+        info_linear.maxAnisotropy = 1.0f;
+
+        VkSamplerCreateInfo info_nearest = info_linear;
+        info_nearest.magFilter = VK_FILTER_NEAREST;
+        info_nearest.minFilter = VK_FILTER_NEAREST;
+        info_nearest.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+
+        err = vkCreateSampler(v->Device, &info_linear, v->Allocator, &bd->SamplerLinear);
         check_vk_result(err);
         bd->SamplerLinearDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerLinear);
-
-        info.magFilter = VK_FILTER_NEAREST;
-        info.minFilter = VK_FILTER_NEAREST;
-        info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-        err = vkCreateSampler(v->Device, &info, v->Allocator, &bd->SamplerNearest);
+        err = vkCreateSampler(v->Device, &info_nearest, v->Allocator, &bd->SamplerNearest);
         check_vk_result(err);
         bd->SamplerNearestDS = ImGui_ImplVulkan_CreateSamplerDS(bd->SamplerNearest);
     }
@@ -1241,7 +1244,7 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
         // Constants: we are using 'vec2 offset' and 'vec2 scale' instead of a full 3d projection matrix
         VkPushConstantRange push_constants[1] = {};
         push_constants[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        push_constants[0].offset = sizeof(float) * 0;
+        push_constants[0].offset = 0;
         push_constants[0].size = sizeof(float) * 4;
         VkDescriptorSetLayout set_layout[2] = { bd->DescriptorSetLayoutTexture, bd->DescriptorSetLayoutSampler };
         VkPipelineLayoutCreateInfo layout_info = {};
@@ -1404,10 +1407,9 @@ bool    ImGui_ImplVulkan_LoadFunctions(uint32_t api_version, VkDevice device, PF
 #undef IMGUI_VULKAN_FUNC_LOAD
 #endif
 
+    IM_UNUSED(user_data);
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
     ImGui_ImplVulkan_LoadDynamicRenderingFunctions(g_Functions, loader_func, user_data);
-#elif !defined(IMGUI_IMPL_VULKAN_USE_LOADER)
-    IM_UNUSED(user_data);
 #endif
 
     g_Functions.Device = device;
