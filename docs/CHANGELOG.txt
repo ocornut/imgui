@@ -45,7 +45,6 @@ Breaking Changes:
   - Vulkan: added `VkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`
     Kept inline redirection function.
 
-
 Other Changes:
 
 - Windows:
@@ -88,6 +87,11 @@ Other Changes:
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
+- DrawList:
+  - AddRect(): workaround for a MSVC /O2 compiler bug introduced in MSVC 19.44 (VS2022 17.14+)
+    which corrupted output in the `_AddRectTinyRounding()` path. (#9651) [@soufianekhiat]
+    The bug was reported to Visual Studio team as:
+      https://developercommunity.visualstudio.com/t/MSVC-C-x64-O2-loop-unrolling-returns/11187827
 - Demo:
   - Fixed "Examples->Constrained-resizing window" using ResizeAxisMask` hint: allow
     shrinking the Square example from borders; allow resizing the Aspect Ratio example
