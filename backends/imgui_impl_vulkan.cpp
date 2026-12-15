@@ -1827,7 +1827,7 @@ void ImGui_ImplVulkan_DestroyWindowRenderBuffers(VkDevice device, ImGui_ImplVulk
 //-------------------------------------------------------------------------
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
-void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
+void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize descriptor_size, VkDeviceSize reserved_range_alignment, VkDeviceSize reserved_range, int capacity, const VkAllocationCallbacks* allocator)
 {
     IM_ASSERT(Buffer == VK_NULL_HANDLE && FreeIndices.empty() && capacity > 0);
     PFN_vkGetBufferDeviceAddress f_vkGetBufferDeviceAddress = ImGui_ImplVulkan_GetFunctions().pfn_vkGetBufferDeviceAddress;
@@ -1839,13 +1839,12 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     Capacity = capacity;
     Stride = descriptor_size;
 
-    VkDeviceSize descriptors_bytes = descriptor_size * (VkDeviceSize)capacity;
-    VkDeviceSize total_size = descriptors_bytes + reserved_range;
-    VkDeviceSize buffer_size_aligned = (total_size + alignment - 1) & ~(alignment - 1);
+    VkDeviceSize reserved_offset = AlignBufferSize(descriptor_size * (VkDeviceSize)capacity, reserved_range_alignment);
+    VkDeviceSize total_size = reserved_offset + reserved_range;
 
     VkBufferCreateInfo buffer_info = {};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = buffer_size_aligned;
+    buffer_info.size = total_size;
     buffer_info.usage = VK_BUFFER_USAGE_DESCRIPTOR_HEAP_BIT_EXT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkResult err = vkCreateBuffer(device, &buffer_info, allocator, &Buffer);
@@ -1863,7 +1862,7 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     VkMemoryAllocateInfo alloc_info = {};
     alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     alloc_info.pNext = &alloc_flags;
-    alloc_info.allocationSize = (mem_req.size > buffer_size_aligned) ? mem_req.size : buffer_size_aligned;
+    alloc_info.allocationSize = mem_req.size;
     alloc_info.memoryTypeIndex = mem_index;
     err = vkAllocateMemory(device, &alloc_info, allocator, &Memory);
     check_vk_result(err);
@@ -1880,7 +1879,7 @@ void ImGui_ImplVulkanH_HeapAllocator::Create(VkDevice device, VkPhysicalDevice p
     BindInfo.sType = VK_STRUCTURE_TYPE_BIND_HEAP_INFO_EXT;
     BindInfo.heapRange.address = f_vkGetBufferDeviceAddress(device, &addr_info);
     BindInfo.heapRange.size = total_size;
-    BindInfo.reservedRangeOffset = descriptors_bytes;
+    BindInfo.reservedRangeOffset = reserved_offset;
     BindInfo.reservedRangeSize = reserved_range;
 
     // Slot 0 is usually reserved (unless ImTextureID_Invalid is redefined to be non-zero), so RegisterImage indices used as ImTextureID must be non-zero.
@@ -1903,7 +1902,8 @@ void ImGui_ImplVulkanH_HeapAllocator::Destroy(VkDevice device, const VkAllocatio
 
 int ImGui_ImplVulkanH_HeapAllocator::Alloc()
 {
-    IM_ASSERT(FreeIndices.Size > 0);
+    if (FreeIndices.Size == 0)
+        return -1;
     int idx = FreeIndices.back();
     FreeIndices.pop_back();
     return idx;
