@@ -1686,6 +1686,8 @@ bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info)
         IM_ASSERT(g_Functions.pfn_vkCmdPushDataEXT != nullptr && "Call ImGui_ImplVulkan_LoadFunctions() with VK_EXT_descriptor_heap enabled before ImGui_ImplVulkan_Init()!");
         IM_ASSERT(info->DescriptorHeapInfo.RegisterImageFn != nullptr && info->DescriptorHeapInfo.UnregisterImageFn != nullptr);
         IM_ASSERT(info->DescriptorHeapInfo.RegisterSamplerFn != nullptr && info->DescriptorHeapInfo.UnregisterSamplerFn != nullptr);
+        if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+            IM_ASSERT(info->DescriptorHeapInfo.ResourceHeapBindInfo != nullptr && info->DescriptorHeapInfo.SamplerHeapBindInfo != nullptr);
 #else
         IM_ASSERT(0 && "UseDescriptorHeap requires Vulkan headers with VK_EXT_descriptor_heap!");
         return false;
@@ -2669,7 +2671,7 @@ static void ImGui_ImplVulkan_RenderWindow(ImGuiViewport* viewport, void*)
             renderingInfo.colorAttachmentCount = 1;
             renderingInfo.pColorAttachments = &attachmentInfo;
 
-            ImGuiImplVulkanFuncs_vkCmdBeginRenderingKHR(fd->CommandBuffer, &renderingInfo);
+            bd->Functions.pfn_vkCmdBeginRenderingKHR(fd->CommandBuffer, &renderingInfo);
         }
         else
 #endif
@@ -2686,13 +2688,17 @@ static void ImGui_ImplVulkan_RenderWindow(ImGuiViewport* viewport, void*)
         }
     }
 
+#ifdef IMGUI_IMPL_VULKAN_HAS_DESCRIPTOR_HEAP
+    if (v->UseDescriptorHeap)
+        ImGui_ImplVulkan_BindDescriptorHeaps(fd->CommandBuffer);
+#endif
     ImGui_ImplVulkan_RenderDrawData(viewport->DrawData, fd->CommandBuffer, bd->PipelineForViewports);
 
     {
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
         if (v->UseDynamicRendering)
         {
-            ImGuiImplVulkanFuncs_vkCmdEndRenderingKHR(fd->CommandBuffer);
+            bd->Functions.pfn_vkCmdEndRenderingKHR(fd->CommandBuffer);
 
             // Transition image to a layout suitable for presentation
             VkImageMemoryBarrier barrier = {};

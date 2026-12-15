@@ -112,6 +112,7 @@ struct ImGui_ImplVulkan_PipelineInfo
 // - Call ImGui_ImplVulkan_LoadFunctions() before creating heaps with ImGui_ImplVulkanH_HeapAllocator and before ImGui_ImplVulkan_Init().
 //   This is required even with Vulkan prototypes or Volk. See example_glfw_vulkan.
 // - Before calling ImGui_ImplVulkan_RenderDrawData(), bind both heaps yourself or call ImGui_ImplVulkan_BindDescriptorHeaps().
+//   The backend calls ImGui_ImplVulkan_BindDescriptorHeaps() for secondary viewports.
 // - Enabling this mode is not strictly required to render Dear ImGui in a heap-based application: switching to descriptor sets and back is possible, but it
 //   invalidates binding state and may incur substantial synchronization costs on some implementations. Khronos recommends keeping the same heaps bound where possible.
 // - The application owns heap slots via Register*/Unregister* callbacks (similar to DX12 Backend's SrvDescriptorAllocFn/FreeFn).
@@ -130,7 +131,7 @@ struct ImGui_ImplVulkan_DescriptorHeapInfo
     void     (*UnregisterSamplerFn)(void* user_data, uint32_t idx);
     void*    UserData;                                                            // If provided, must remain valid while callbacks may use it.
 
-    // Required for ImGui_ImplVulkan_BindDescriptorHeaps(). Keep both structures alive until shutdown.
+    // Required for ImGui_ImplVulkan_BindDescriptorHeaps() and multi-viewport support. Keep both structures alive until shutdown.
     const VkBindHeapInfoEXT* ResourceHeapBindInfo;
     const VkBindHeapInfoEXT* SamplerHeapBindInfo;
 };
