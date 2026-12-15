@@ -31,8 +31,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
-//  2026-XX-XX: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::UseDescriptorHeap and DescriptorHeapInfo (app-owned Register*/Unregister* callbacks). ImTextureID is a heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
-//  2026-XX-XX: Vulkan: Added ImGui_ImplVulkanH_HeapAllocator to facilitate examples using VK_EXT_descriptor_heap mode.
+//  2026-12-15: Vulkan: Added optional VK_EXT_descriptor_heap support via ImGui_ImplVulkan_InitInfo::UseDescriptorHeap and DescriptorHeapInfo (app-owned Register*/Unregister* callbacks). ImTextureID is a heap index. Requires headers with VK_EXT_descriptor_heap. (#9506)
 //  2026-12-15: Fixed leaking 2 sampler descriptor sets on shutdown when using a user-provided descriptor pool. Avoid recreating the internal descriptor pool on repeated calls to ImGui_ImplVulkan_CreateDeviceObjects().
 //  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
 //  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
