@@ -27,6 +27,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-15: Fixed leaking 2 sampler descriptor sets on shutdown when using a user-provided descriptor pool. Avoid recreating the internal descriptor pool on repeated calls to ImGui_ImplVulkan_CreateDeviceObjects().
 //  2026-12-14: *BREAKING CHANGE* Added VkDevice parameter to ImGui_ImplVulkan_LoadFunctions() to allow omitting the loader callback with Vulkan prototypes or Volk. Kept inline redirection function.
 //  2026-12-14: Store dynamic rendering functions per context. Allow ImGui_ImplVulkan_LoadFunctions() to load them with Vulkan prototypes or Volk. (#6616)
 //  2026-11-10: Don't transition swapchain images from VK_IMAGE_LAYOUT_UNDEFINED to VK_IMAGE_LAYOUT_PRESENT_SRC_KHR` on window creation, prevent validation errors in examples and multi-viewport support. (#9553, #9496)
@@ -1191,7 +1192,7 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
     if (!bd->DescriptorSetLayoutSampler)
         ImGui_ImplVulkan_CreateDescriptorSetLayout(&bd->DescriptorSetLayoutSampler, VK_DESCRIPTOR_TYPE_SAMPLER);
 
-    if (v->DescriptorPoolSize != 0)
+    if (v->DescriptorPoolSize != 0 && !bd->DescriptorPool)
     {
         IM_ASSERT(v->DescriptorPoolSize >= IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE);
         VkDescriptorPoolSize pool_sizes[] =
@@ -1322,6 +1323,13 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
     for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
         if (tex->RefCount == 1)
             ImGui_ImplVulkan_DestroyTexture(tex);
+
+    // Free sampler descriptor sets from the user-provided pool. The internal pool is destroyed below.
+    if (!bd->DescriptorPool && bd->SamplerLinearDS)
+        vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerLinearDS);
+    if (!bd->DescriptorPool && bd->SamplerNearestDS)
+        vkFreeDescriptorSets(v->Device, v->DescriptorPool, 1, &bd->SamplerNearestDS);
+    bd->SamplerLinearDS = bd->SamplerNearestDS = VK_NULL_HANDLE;
 
     if (bd->TexCommandBuffer)     { vkFreeCommandBuffers(v->Device, bd->TexCommandPool, 1, &bd->TexCommandBuffer); bd->TexCommandBuffer = VK_NULL_HANDLE; }
     if (bd->TexCommandPool)       { vkDestroyCommandPool(v->Device, bd->TexCommandPool, v->Allocator); bd->TexCommandPool = VK_NULL_HANDLE; }

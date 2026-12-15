@@ -113,6 +113,10 @@ Other Changes:
   - Vulkan: store dynamic rendering function pointers per context. With Vulkan
     prototypes or Volk, `ImGui_ImplVulkan_LoadFunctions(api_version, device, nullptr)`
     now loads them using `vkGetDeviceProcAddr()`. (#6616)
+  - Vulkan: fixed leaking 2 sampler descriptor sets on shutdown when using a
+    user-provided descriptor pool (Regression in 1.92.8).
+  - Vulkan: avoid recreating the internal descriptor pool on repeated calls
+    to `ImGui_ImplVulkan_CreateDeviceObjects()`.
 - Examples:
   - GLFW/SDL2/SDL3+WebGPU: first request adapter with Core feature level,
     fall back to Compatibility. (#9643) [@johmani]
