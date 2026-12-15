@@ -355,10 +355,10 @@ static void SetupVulkanDescriptorHeaps()
     properties2.pNext = &heap_properties;
     vkGetPhysicalDeviceProperties2(g_PhysicalDevice, &properties2);
 
-    g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, heap_properties.resourceHeapAlignment,
-        heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
-    g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerHeapAlignment,
-        heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
+    // Resource heap reserved range must satisfy both descriptor alignments, even when storing only images.
+    const VkDeviceSize resource_alignment = (heap_properties.imageDescriptorAlignment > heap_properties.bufferDescriptorAlignment) ? heap_properties.imageDescriptorAlignment : heap_properties.bufferDescriptorAlignment;
+    g_ResourceHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.imageDescriptorSize, resource_alignment, heap_properties.minResourceHeapReservedRange, APP_RESOURCE_HEAP_SIZE, g_Allocator);
+    g_SamplerHeapAlloc.Create(g_Device, g_PhysicalDevice, heap_properties.samplerDescriptorSize, heap_properties.samplerDescriptorAlignment, heap_properties.minSamplerHeapReservedRange, APP_SAMPLER_HEAP_SIZE, g_Allocator);
 }
 
 // Allocating descriptors is up to the application (like DX12's SrvDescriptorAllocFn/FreeFn)
@@ -369,6 +369,8 @@ static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapIn
     out->RegisterImageFn = [](void*, const VkImageViewCreateInfo* ci)
     {
         int idx = g_ResourceHeapAlloc.Alloc();
+        if (idx < 0)
+            check_vk_result(VK_ERROR_OUT_OF_POOL_MEMORY);
         VkImageDescriptorInfoEXT image = {};
         image.sType = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT;
         image.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -385,6 +387,8 @@ static void SetupVulkanDescriptorHeapsHandlers(ImGui_ImplVulkan_DescriptorHeapIn
     out->RegisterSamplerFn = [](void*, const VkSamplerCreateInfo* ci)
     {
         int idx = g_SamplerHeapAlloc.Alloc();
+        if (idx < 0)
+            check_vk_result(VK_ERROR_OUT_OF_POOL_MEMORY);
         VkHostAddressRangeEXT addr = g_SamplerHeapAlloc.GetDescriptorAddressForIdx(idx);
         check_vk_result(f_vkWriteSamplerDescriptorsEXT(g_Device, 1, ci, &addr));
         return (uint32_t)idx;
