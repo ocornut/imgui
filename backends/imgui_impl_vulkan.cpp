@@ -373,9 +373,6 @@ struct ImGui_ImplVulkan_Data
     uint32_t                    DescriptorHeapSamplerLinear;
     uint32_t                    DescriptorHeapSamplerNearest;
 
-    // Render buffers for main window
-    ImGui_ImplVulkan_WindowRenderBuffers MainWindowRenderBuffers;
-
     // Vulkan function pointers loaded for this context
     ImGui_ImplVulkan_Functions  Functions;
 
