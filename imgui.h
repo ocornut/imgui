@@ -30,7 +30,7 @@
 // Library Version
 // (Integer encoded as XYYZZ for use in #if preprocessor conditionals, e.g. '#if IMGUI_VERSION_NUM >= 12345')
 #define IMGUI_VERSION       "1.93.2 WIP"
-#define IMGUI_VERSION_NUM   19312
+#define IMGUI_VERSION_NUM   19313
 #define IMGUI_HAS_TABLE             // Added BeginTable() - from IMGUI_VERSION_NUM >= 18000
 #define IMGUI_HAS_TEXTURES          // Added ImGuiBackendFlags_RendererHasTextures - from IMGUI_VERSION_NUM >= 19198
 
@@ -2805,10 +2805,11 @@ struct ImGuiTextFilterItem;
 struct ImGuiTextFilter
 {
     IMGUI_API           ImGuiTextFilter(const char* default_filter = "");
-    IMGUI_API bool      PassFilter(const char* text, const char* text_end = NULL) const;
-    IMGUI_API void      Build();                                        // Update internal data when filter changes
-    inline void         Clear()          { InputBuf[0] = 0; Build(); }  // Clear filter
+    IMGUI_API bool      PassFilter(const char* text, const char* text_end = NULL) const; // Test function
+    IMGUI_API void      SetFilter(const char* filter);                  // Set filter string and rebuild. NULL clears the filter.
+    inline void         Clear()          { InputBuf[0] = 0; Build(); }  // Clear filter.
     inline bool         IsActive() const { return _Items.Size != 0; }   // Useful if you need e.g. an alternative code-path when there are no filters
+    IMGUI_API void      Build();                                        // Update internal data when filter is externally edited. Automatically called by SetFilter()/Clear()
 
     // Helper to call InputText() + Build() when buffer is changed.
     IMGUI_API bool      Draw(const char* label = "Filter");

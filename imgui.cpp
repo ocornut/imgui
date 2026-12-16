@@ -3161,13 +3161,17 @@ IM_MSVC_RUNTIME_CHECKS_RESTORE
 // Helper: Parse and apply text filters e.g. 'aaa bbb -ccc'.
 ImGuiTextFilter::ImGuiTextFilter(const char* default_filter) //-V1077
 {
-    InputBuf[0] = 0;
-    _CountExclude = 0;
-    if (default_filter)
-    {
-        ImStrncpy(InputBuf, default_filter, IM_COUNTOF(InputBuf));
-        Build();
-    }
+    SetFilter(default_filter);
+}
+
+void ImGuiTextFilter::SetFilter(const char* filter)
+{
+    IM_ASSERT(filter != InputBuf);
+    if (filter)
+        ImStrncpy(InputBuf, filter, IM_COUNTOF(InputBuf));
+    else
+        InputBuf[0] = 0;
+    Build();
 }
 
 bool ImGuiTextFilter::Draw(const char* label)
@@ -3189,6 +3193,8 @@ void ImGuiTextFilter::Build()
 {
     _Items.resize(0);
     _CountExclude = 0;
+    if (InputBuf[0] == 0) // Early out is not strictly needed but makes common constructor saner to step-through.
+        return;
 
     const char* buf_e = InputBuf + ImStrlen(InputBuf);
     const char* word_e;

@@ -88,6 +88,8 @@ Other Changes:
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
+- ImGuiTextFilter:
+  - Added `SetFilter()` helper. (#2435)
 - DrawList:
   - AddRect(): workaround for a MSVC /O2 compiler bug introduced in MSVC 19.44 (VS2022 17.14+)
     which corrupted output in the `_AddRectTinyRounding()` path. (#9651) [@soufianekhiat]
