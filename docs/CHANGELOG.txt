@@ -104,6 +104,9 @@ Other Changes:
     fractional ClipRect values gets interpreted the same way. (#9641, #4464) [@johmani]
   - GLFW: on Windows/X11/Wayland, if GLFW_LOCK_KEY_MODS is set (GLFW 3.3+): translate
     keypad presses when NumLock is disabled. (#9627) [@JamesWrigley]
+  - GLFW: fixed occasional incorrect `io.DisplayFramebufferScale` values during
+    window resizing on X11 when Wayland support was disabled or Wayland headers
+    were unavailable. (Regression in 1.92.6) (#8920, #8921, #9109, #9116, #9225)
   - SDL2: on Windows/X11/Wayland, when NumLock is disabled, translate keypad presses
     to their respective legacy alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
   - SDL3: check for `SDLK_KP_xxxx keys` instead of `SDL_SCANCODE_KP_xxxx` scancodes,
@@ -160,6 +163,7 @@ Docking+Viewports Branch:
     `ImGuiBackendFlags_HasMouseHoveredViewport` gets disabled on macOS even with GLFW 3.3+.
   - GLFW: added support for window parenting (`viewport->ParentViewportId` field and
     `ImGuiBackendFlags_HasParentViewport` flag) on X11 systems. (#9652, #9653) [@Fedr]
+  - GLFW: fixed an issue with running with `GLFW_PLATFORM_NULL` when compiled for X11.
 
 
 -----------------------------------------------------------------------
