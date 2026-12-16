@@ -14,7 +14,7 @@
 // Missing features or Issues:
 //  [ ] Platform: Touch events are only correctly identified as Touch on Windows. This creates issues with some interactions. GLFW doesn't provide a way to distinguish touch inputs from mouse inputs, so we cannot call io.AddMouseSourceEvent() to identify the source. We provide a Windows-specific workaround.
 //  [ ] Platform: Missing ImGuiMouseCursor_Wait and ImGuiMouseCursor_Progress cursors.
-//  [ ] Platform: Multi-viewport: Missing ImGuiBackendFlags_HasParentViewport support. The viewport->ParentViewportID field is ignored, and therefore io.ConfigViewportsNoDefaultParent has no effect either.
+//  [ ] Platform: Multi-viewport: Missing ImGuiBackendFlags_HasParentViewport support on platforms other than X11. The viewport->ParentViewportID field is ignored there, and therefore io.ConfigViewportsNoDefaultParent has no effect either.
 
 // You can use unmodified imgui_impl_* files in your project. See the examples/ folder for examples of using this.
 // Prefer including the entire imgui/ repository into your project (either as a copy or as a submodule), and only build the backends you need.
@@ -32,6 +32,7 @@
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
+//  2026-12-16: [Docking] X11: Added support for viewport->ParentViewportId field to support parenting windows at OS level. (#9652)
 //  2026-12-08: [Docking] Avoid calling glfwSetWindowAttrib(window, GLFW_MOUSE_PASSTHROUGH) every frame. Avoid updating monitor work areas infos every frame on macOS/Linux (amend 2025-02-21 change) (#9646, #8415). Avoid polling GLFW_HOVERED when viewports are disabled or on macOS.
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-09-15: [Docking] Fixed applying mouse cursor shapes to secondary viewports (broken in 1.92.6, 2025-12-10).
@@ -238,6 +239,8 @@ enum GlfwClientApi
 typedef Atom (*PFN_XInternAtom)(Display*, const char* ,Bool);
 typedef int  (*PFN_XChangeProperty)(Display*, Window, Atom, Atom, int, int, const unsigned char*, int);
 typedef int  (*PFN_XChangeWindowAttributes)(Display*, Window, unsigned long, XSetWindowAttributes*);
+typedef int  (*PFN_XDeleteProperty)(Display*, Window, Atom);
+typedef int  (*PFN_XSetTransientForHint)(Display*, Window, Window);
 typedef int  (*PFN_XFlush)(Display*);
 #endif
 
@@ -286,6 +289,8 @@ struct ImGui_ImplGlfw_Data
     PFN_XInternAtom             XInternAtom;
     PFN_XChangeProperty         XChangeProperty;
     PFN_XChangeWindowAttributes XChangeWindowAttributes;
+    PFN_XDeleteProperty         XDeleteProperty;
+    PFN_XSetTransientForHint    XSetTransientForHint;
     PFN_XFlush                  XFlush;
 #endif
 
@@ -863,8 +868,12 @@ static bool ImGui_ImplGlfw_Init(GLFWwindow* window, bool install_callbacks, Glfw
         bd->XInternAtom = (PFN_XInternAtom)dlsym(bd->X11Module, "XInternAtom");
         bd->XChangeProperty = (PFN_XChangeProperty)dlsym(bd->X11Module, "XChangeProperty");
         bd->XChangeWindowAttributes = (PFN_XChangeWindowAttributes)dlsym(bd->X11Module, "XChangeWindowAttributes");
+        bd->XDeleteProperty = (PFN_XDeleteProperty)dlsym(bd->X11Module, "XDeleteProperty");
+        bd->XSetTransientForHint = (PFN_XSetTransientForHint)dlsym(bd->X11Module, "XSetTransientForHint");
         bd->XFlush = (PFN_XFlush)dlsym(bd->X11Module, "XFlush");
         IM_ASSERT(bd->XInternAtom != nullptr && bd->XChangeProperty != nullptr && bd->XChangeWindowAttributes != nullptr && bd->XFlush != nullptr);
+        IM_ASSERT(bd->XDeleteProperty != nullptr && bd->XSetTransientForHint != nullptr);
+        io.BackendFlags |= ImGuiBackendFlags_HasParentViewport;   // We can honor viewport->ParentViewportId by applying the corresponding parent/child relationship at platform level (optional)
     }
 #endif
 
@@ -941,7 +950,7 @@ void ImGui_ImplGlfw_Shutdown()
 
     io.BackendPlatformName = nullptr;
     io.BackendPlatformUserData = nullptr;
-    io.BackendFlags &= ~(ImGuiBackendFlags_HasMouseCursors | ImGuiBackendFlags_HasSetMousePos | ImGuiBackendFlags_HasGamepad | ImGuiBackendFlags_PlatformHasViewports | ImGuiBackendFlags_HasMouseHoveredViewport);
+    io.BackendFlags &= ~(ImGuiBackendFlags_HasMouseCursors | ImGuiBackendFlags_HasSetMousePos | ImGuiBackendFlags_HasGamepad | ImGuiBackendFlags_PlatformHasViewports | ImGuiBackendFlags_HasMouseHoveredViewport | ImGuiBackendFlags_HasParentViewport);
     platform_io.ClearPlatformHandlers();
     ImGui_ImplGlfw_ContextMap_Remove(bd->Window);
     IM_DELETE(bd);
@@ -1340,6 +1349,7 @@ void ImGui_ImplGlfw_InstallEmscriptenCallbacks(GLFWwindow* window, const char* c
 struct ImGui_ImplGlfw_ViewportData
 {
     GLFWwindow* Window;                     // Stored in ImGuiViewport::PlatformHandle
+    GLFWwindow* ParentWindow;               // X11 only
     bool        WindowOwned;
     int         IgnoreWindowPosEventFrame;
     int         IgnoreWindowSizeEventFrame; // FIXME: Reevaluate need for them in light of #9529
@@ -1431,6 +1441,26 @@ static void ImGui_ImplGlfw_SetWindowFloating(ImGui_ImplGlfw_Data* bd, GLFWwindow
 }
 #endif // IMGUI_GLFW_HAS_SETWINDOWFLOATING
 
+#if GLFW_HAS_X11
+static GLFWwindow* ImGui_ImplGlfw_GetWindowFromViewport(ImGuiViewport* viewport)
+{
+    return viewport != nullptr ? (GLFWwindow*)viewport->PlatformHandle : nullptr;
+}
+
+// GLFW doesn't provide a way to set the parent of a window. Window managers keep a window above the one it is "transient for".
+static void ImGui_ImplGlfw_SetWindowParent(ImGui_ImplGlfw_Data* bd, GLFWwindow* window, GLFWwindow* parent_window)
+{
+    if (bd->X11Module == nullptr)
+        return;
+    Display* display = glfwGetX11Display();
+    if (parent_window != nullptr)
+        bd->XSetTransientForHint(display, glfwGetX11Window(window), glfwGetX11Window(parent_window));
+    else
+        bd->XDeleteProperty(display, glfwGetX11Window(window), XA_WM_TRANSIENT_FOR);
+    bd->XFlush(display);
+}
+#endif
+
 static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
 {
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
@@ -1460,6 +1490,11 @@ static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
     viewport->PlatformHandle = (void*)vd->Window;
 #ifdef IMGUI_GLFW_HAS_SETWINDOWFLOATING
     ImGui_ImplGlfw_SetWindowFloating(bd, vd->Window);
+#endif
+#if GLFW_HAS_X11
+    vd->ParentWindow = ImGui_ImplGlfw_GetWindowFromViewport(viewport->ParentViewport);
+    if (vd->ParentWindow != nullptr)
+        ImGui_ImplGlfw_SetWindowParent(bd, vd->Window, vd->ParentWindow);
 #endif
 #ifdef _WIN32
     viewport->PlatformHandleRaw = glfwGetWin32Window(vd->Window);
@@ -1638,13 +1673,28 @@ static void ImGui_ImplGlfw_SetWindowAlpha(ImGuiViewport* viewport, float alpha)
 
 static void ImGui_ImplGlfw_UpdateWindow(ImGuiViewport* viewport)
 {
-#if GLFW_HAS_LOCK_KEY_MODS
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
+    IM_UNUSED(bd);
+    IM_UNUSED(viewport);
+
+#if GLFW_HAS_X11
+    // Update parent if it changed _after_ creation.
+    // This is for advanced apps that are manipulating ParentViewportID manually.
+    if (ImGui_ImplGlfw_ViewportData* vd = (ImGui_ImplGlfw_ViewportData*)viewport->PlatformUserData)
+    {
+        GLFWwindow* new_parent = ImGui_ImplGlfw_GetWindowFromViewport(viewport->ParentViewport);
+        if (vd->WindowOwned && new_parent != vd->ParentWindow)
+        {
+            vd->ParentWindow = new_parent;
+            ImGui_ImplGlfw_SetWindowParent(bd, vd->Window, vd->ParentWindow);
+        }
+    }
+#endif
+
+#if GLFW_HAS_LOCK_KEY_MODS
     if (GLFWwindow* window = (GLFWwindow*)viewport->PlatformHandle)
         if (window != bd->Window && (bool)glfwGetInputMode(window, GLFW_LOCK_KEY_MODS) != bd->IsLockKeyMods)
             glfwSetInputMode(window, GLFW_LOCK_KEY_MODS, bd->IsLockKeyMods ? 1 : 0);
-#else
-    IM_UNUSED(viewport);
 #endif
 }
 
