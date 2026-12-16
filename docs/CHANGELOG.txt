@@ -158,6 +158,8 @@ Docking+Viewports Branch:
   - GLFW: avoid polling `GLFW_HOVERED` state when viewports are disabled or on macOS,
     as Cocoa implementation is not trivially cheap. (#9646) [@Catalin2702]
     `ImGuiBackendFlags_HasMouseHoveredViewport` gets disabled on macOS even with GLFW 3.3+.
+  - GLFW: added support for window parenting (`viewport->ParentViewportId` field and
+    `ImGuiBackendFlags_HasParentViewport` flag) on X11 systems. (#9652, #9653) [@Fedr]
 
 
 -----------------------------------------------------------------------
