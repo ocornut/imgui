@@ -29,6 +29,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-16: X11: Fixed io.DisplayFramebufferScale occasionally being incorrect during resizing when Wayland support is disabled. (#8920, #8921, #9109, #9116, #9225)
 //  2026-12-07: Inputs: Windows/X11/Wayland: if GLFW_LOCK_KEY_MODS is set (GLFW 3.3++): when NumLock is disabled, translate keypad keys to their respective alternative (7=Home, 8=UpArrow, 9=PageUp, etc.). (#9627)
 //  2026-04-21: Added a Win32-specific implementation of ImGui_ImplGlfw_GetContentScaleXXXX functions for legacy GLFW 3.2.
 //  2026-03-25: Mouse cursor is properly restored if changed by user app/code while using glfwSetInputMode(..., GLFW_CURSOR_DISABLED) or ImGuiConfigFlags_NoMouseCursorChange. Amend change from 2025-12-10.
@@ -212,6 +213,7 @@ struct ImGui_ImplGlfw_Data
     GLFWcursor*             LastMouseCursor;
 #endif
     ImVec2                  LastValidMousePos;
+    bool                    IsX11;
     bool                    IsWayland;
     bool                    InstalledCallbacks;
     bool                    CallbacksChainForAllWindows;
@@ -257,6 +259,17 @@ static ImGui_ImplGlfw_Data* ImGui_ImplGlfw_GetBackendData(GLFWwindow* window)
 }
 
 // Functions
+static bool ImGui_ImplGlfw_IsX11()
+{
+#if !GLFW_HAS_X11
+    return false;
+#elif GLFW_HAS_GETPLATFORM
+    return glfwGetPlatform() == GLFW_PLATFORM_X11;
+#else
+    return glfwGetX11Display() != nullptr;
+#endif
+}
+
 static bool ImGui_ImplGlfw_IsWayland()
 {
 #if !GLFW_HAS_WAYLAND
@@ -267,7 +280,7 @@ static bool ImGui_ImplGlfw_IsWayland()
     const char* version = glfwGetVersionString();
     if (strstr(version, "Wayland") == nullptr) // e.g. Ubuntu 22.04 ships with GLFW 3.3.6 compiled without Wayland
         return false;
-#ifdef GLFW_EXPOSE_NATIVE_X11
+#if GLFW_HAS_X11
     if (glfwGetX11Display() != nullptr)
         return false;
 #endif
@@ -691,10 +704,11 @@ static bool ImGui_ImplGlfw_Init(GLFWwindow* window, bool install_callbacks, Glfw
     bd->Context = ImGui::GetCurrentContext();
     bd->Window = window;
     bd->Time = 0.0;
+    bd->IsX11 = ImGui_ImplGlfw_IsX11();
     bd->IsWayland = ImGui_ImplGlfw_IsWayland();
     ImGui_ImplGlfw_ContextMap_Add(window, bd->Context);
 
-    snprintf(bd->BackendPlatformName, sizeof(bd->BackendPlatformName), "imgui_impl_glfw (%d)%s", GLFW_VERSION_COMBINED, bd->IsWayland ? " (Wayland)" : "");
+    snprintf(bd->BackendPlatformName, sizeof(bd->BackendPlatformName), "imgui_impl_glfw (%d)%s%s", GLFW_VERSION_COMBINED, bd->IsX11 ? " (X11)" : "", bd->IsWayland ? " (Wayland)" : "");
     io.BackendPlatformUserData = (void*)bd;
     io.BackendPlatformName = bd->BackendPlatformName;
 #if GLFW_HAS_CREATECURSOR
@@ -1020,9 +1034,9 @@ static void ImGui_ImplGlfw_GetWindowSizeAndFramebufferScale(GLFWwindow* window, 
     glfwGetFramebufferSize(window, &display_w, &display_h);
     float fb_scale_x = (w > 0) ? (float)display_w / (float)w : 1.0f;
     float fb_scale_y = (h > 0) ? (float)display_h / (float)h : 1.0f;
-#if GLFW_HAS_WAYLAND
+#if GLFW_HAS_X11
     ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData(window);
-    if (!bd->IsWayland)
+    if (bd->IsX11)
         fb_scale_x = fb_scale_y = 1.0f;
 #endif
     if (out_size != nullptr)
