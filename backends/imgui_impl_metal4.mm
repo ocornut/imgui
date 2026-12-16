@@ -21,9 +21,11 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-12-09: [Docking] Draw a new viewport in the main viewport until macOS shows its window, so a torn-off window isn't missing for a few frames. (#9549)
 //  2026-11-16: [Docking] Fixed various multi-viewport related issues.
 //  2026-11-16: Worked around rendering artifacts by aligning 16-bit index buffer addresses to 4 bytes. / Fixed vertex/index buffers being reused by a later draw in the same frame. (#9622, #9625) / Remove the residency set from the command queue on shutdown so the queue can be reused.
 //  2026-11-05: [Docking] Present secondary viewport windows without vsync by default, matching other backends. Added ImGui_ImplMetal_SetDisplaySyncEnabled(). (#9501, #9608)
+//  2026-10-30: Metal 4: add the render target texture passed to NewFrame() to the residency set, evicting drawables unused for a few frames. (#9549)
 //  2026-10-06: Added support for render passes with multiple color attachments: we render to the first one and leave the others untouched. (#9574)
 //  2026-09-07: Round framebuffer dimensions to the nearest integer instead of truncating them. (#9538, 9515, #8628)
 //  2026-08-06: Metal 4: fixed resizing windows losing framebuffer scale. (#6828, #8856)
@@ -45,6 +47,9 @@ static void ImGui_ImplMetal_InitMultiViewportSupport();
 static void ImGui_ImplMetal_ShutdownMultiViewportSupport();
 static void ImGui_ImplMetal_CreateDeviceObjectsForPlatformWindows();
 static void ImGui_ImplMetal_InvalidateDeviceObjectsForPlatformWindows();
+#if TARGET_OS_OSX
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data);
+#endif
 
 #pragma mark - Support classes and structs
 
@@ -88,10 +93,13 @@ struct ImGui_Metal4_ConstantData
 @property (nonatomic, strong) id<MTLDevice>                 device;
 @property (nonatomic, strong) id<MTL4CommandQueue>          commandQueue;
 @property (nonatomic, strong) id<MTLDepthStencilState>      depthStencilState;
-@property (nonatomic, strong) id<MTL4ArgumentTable>         argumentTable;
+@property (nonatomic, strong) NSMutableArray<id<MTL4ArgumentTable>>* argumentTables; // one per frame in flight
+@property (nonatomic, strong) id<MTL4ArgumentTable>        currentArgumentTable; // of the RenderDrawData() call in progress
 @property (nonatomic, strong) id<MTLSamplerState>           samplerStateLinear;
 @property (nonatomic, strong) id<MTLSamplerState>           samplerStateNearest;
 @property (nonatomic, strong) id<MTLResidencySet>           residencySet;
+@property (nonatomic, strong) NSMapTable<id<MTLTexture>, NSNumber*>* residentDrawables; // render target -> frame it was last used
+@property (nonatomic, assign) uint64_t                     residencyFrameCounter;
 @property (nonatomic, strong) Metal4FramebufferDescriptor*  framebufferDescriptor;
 @property (nonatomic, strong) NSMutableDictionary*          renderPipelineStateCache;
 @property (nonatomic, assign) NSUInteger                    framesInFlight;
@@ -156,6 +164,16 @@ bool ImGui_ImplMetal4_CreateDeviceObjects(MTL::Device* device)
 
 #pragma mark - Dear ImGui Metal Backend API
 
+// The render target comes from the app (e.g. a CAMetalLayer drawable) and must be in the residency set.
+static void ImGui_ImplMetal4_TrackResidentDrawable(Metal4Context* ctx, id<MTLTexture> texture)
+{
+    if (texture == nil)
+        return;
+    if ([ctx.residentDrawables objectForKey:texture] == nil)
+        [ctx.residencySet addAllocation:texture];
+    [ctx.residentDrawables setObject:@(ctx.residencyFrameCounter) forKey:texture];
+}
+
 void ImGui_ImplMetal4_NewFrame(MTL4RenderPassDescriptor* renderPassDescriptor, int frameInFlightIndex)
 {
     ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData();
@@ -169,7 +187,25 @@ void ImGui_ImplMetal4_NewFrame(MTL4RenderPassDescriptor* renderPassDescriptor, i
     bd->SharedMetalContext.currentFrameSlot = (NSUInteger)frameInFlightIndex;
     if (bd->SharedMetalContext.depthStencilState == nil)
         ImGui_ImplMetal4_CreateDeviceObjects(bd->SharedMetalContext.device);
-    
+
+    // A live resize makes a new drawable every frame: evict those unused for a few frames, the GPU is done with them.
+    Metal4Context* ctx = bd->SharedMetalContext;
+    ctx.residencyFrameCounter++;
+    NSMutableArray<id<MTLTexture>>* staleDrawables = nil;
+    for (id<MTLTexture> texture in ctx.residentDrawables)
+        if (ctx.residencyFrameCounter - [[ctx.residentDrawables objectForKey:texture] unsignedLongLongValue] >= ctx.framesInFlight + 2)
+        {
+            if (staleDrawables == nil)
+                staleDrawables = [NSMutableArray array];
+            [staleDrawables addObject:texture];
+        }
+    for (id<MTLTexture> texture in staleDrawables)
+    {
+        [ctx.residencySet removeAllocation:texture];
+        [ctx.residentDrawables removeObjectForKey:texture];
+    }
+    ImGui_ImplMetal4_TrackResidentDrawable(ctx, renderPassDescriptor.colorAttachments[0].texture);
+
     bd->SharedMetalContext.currentConstantBufferIndex = 0;
     [bd->SharedMetalContext.events[frameInFlightIndex] waitUntilSignaledValue:bd->SharedMetalContext.eventValues[frameInFlightIndex].unsignedLongLongValue timeoutMS:UINT64_MAX];
     [bd->SharedMetalContext.commandAllocators[frameInFlightIndex] reset];
@@ -227,7 +263,9 @@ static void ImGui_ImplMetal4_SetupRenderState(ImDrawData* draw_data,
     
     memcpy(&constantBufferContents->ModelViewProjectionMatrix[currentIndex], ortho_projection, sizeof(ortho_projection));
     
-    id<MTL4ArgumentTable> argumentTable = bd->SharedMetalContext.argumentTable;
+    // Shared by every window of the frame: Metal snapshots the bindings when each draw is encoded.
+    id<MTL4ArgumentTable> argumentTable = bd->SharedMetalContext.argumentTables[currentFrameIndex];
+    bd->SharedMetalContext.currentArgumentTable = argumentTable;
     [argumentTable setAddress:constantBuffer.gpuAddress+(uint64_t)currentIndex * sizeof(constantBufferContents->ModelViewProjectionMatrix[0]) atIndex:1];
     [argumentTable setAddress:(vertexBuffer.buffer.gpuAddress + vertexBufferOffset) attributeStride:sizeof(ImDrawVert) atIndex:0];
     [argumentTable setSamplerState:bd->SharedMetalContext.samplerStateLinear.gpuResourceID atIndex:0];
@@ -236,8 +274,8 @@ static void ImGui_ImplMetal4_SetupRenderState(ImDrawData* draw_data,
 }
 
 static void ImGui_ImplMetal4_DrawCallback_ResetRenderState(const ImDrawList*, const ImDrawCmd*)  {} // Intentionally empty. Used as an identifier for rendering loop to call its code. Simpler to implement this way.
-static void ImGui_ImplMetal4_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)  { ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData(); [bd->SharedMetalContext.argumentTable setSamplerState:bd->SharedMetalContext.samplerStateLinear.gpuResourceID atIndex:0]; }
-static void ImGui_ImplMetal4_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*) { ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData(); [bd->SharedMetalContext.argumentTable setSamplerState:bd->SharedMetalContext.samplerStateNearest.gpuResourceID atIndex:0]; }
+static void ImGui_ImplMetal4_DrawCallback_SetSamplerLinear(const ImDrawList*, const ImDrawCmd*)  { ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData(); [bd->SharedMetalContext.currentArgumentTable setSamplerState:bd->SharedMetalContext.samplerStateLinear.gpuResourceID atIndex:0]; }
+static void ImGui_ImplMetal4_DrawCallback_SetSamplerNearest(const ImDrawList*, const ImDrawCmd*) { ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData(); [bd->SharedMetalContext.currentArgumentTable setSamplerState:bd->SharedMetalContext.samplerStateNearest.gpuResourceID atIndex:0]; }
 
 static void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4CommandBuffer> commandBuffer, id<MTL4RenderCommandEncoder> commandEncoder, Metal4FramebufferDescriptor* framebufferDescriptor)
 {
@@ -358,10 +396,10 @@ static void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4Comman
                 {
                     id<MTLTexture> texture = (__bridge id<MTLTexture>)(void*)(intptr_t)tex_id;
                     [bd->SharedMetalContext.residencySet addAllocation:texture];
-                    [bd->SharedMetalContext.argumentTable setTexture:texture.gpuResourceID atIndex:0];
+                    [bd->SharedMetalContext.currentArgumentTable setTexture:texture.gpuResourceID atIndex:0];
                 }
 
-                [bd->SharedMetalContext.argumentTable setAddress:(vertexBuffer.buffer.gpuAddress + vertexBufferOffset + (pcmd->VtxOffset * sizeof(ImDrawVert))) attributeStride:sizeof(ImDrawVert) atIndex:0];
+                [bd->SharedMetalContext.currentArgumentTable setAddress:(vertexBuffer.buffer.gpuAddress + vertexBufferOffset + (pcmd->VtxOffset * sizeof(ImDrawVert))) attributeStride:sizeof(ImDrawVert) atIndex:0];
 
                 size_t indexBufferCmdOffset = indexBufferOffset + (pcmd->IdxOffset * sizeof(ImDrawIdx));
                 size_t indexBufferCmdLength = (size_t)pcmd->ElemCount * sizeof(ImDrawIdx);
@@ -401,6 +439,11 @@ static void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4Comman
 void ImGui_ImplMetal4_RenderDrawData(ImDrawData* draw_data, id<MTL4CommandBuffer> commandBuffer, id<MTL4RenderCommandEncoder> commandEncoder)
 {
     ImGui_ImplMetal4_Data* bd = ImGui_ImplMetal4_GetBackendData();
+#if TARGET_OS_OSX
+    ImDrawData draw_data_with_appearing_viewports;
+    if (ImGui_ImplMetal_AddAppearingViewports(draw_data, &draw_data_with_appearing_viewports))
+        draw_data = &draw_data_with_appearing_viewports;
+#endif
     ImGui_ImplMetal4_RenderDrawData(draw_data, commandBuffer, commandEncoder, bd->SharedMetalContext.framebufferDescriptor);
 }
 
@@ -481,6 +524,8 @@ bool ImGui_ImplMetal4_CreateDeviceObjects(id<MTLDevice> device)
         bd->SharedMetalContext.residencySet = [device newResidencySetWithDescriptor:residencySetDescriptor error:&error];
         IM_ASSERT(bd->SharedMetalContext.residencySet != nil && error == nil);
         [bd->SharedMetalContext.commandQueue addResidencySet:bd->SharedMetalContext.residencySet];
+        bd->SharedMetalContext.residentDrawables = [NSMapTable strongToStrongObjectsMapTable];
+        bd->SharedMetalContext.residencyFrameCounter = 0;
     }
 
     MTLDepthStencilDescriptor* depthStencilDescriptor = [[MTLDepthStencilDescriptor alloc] init];
@@ -524,8 +569,14 @@ bool ImGui_ImplMetal4_CreateDeviceObjects(id<MTLDevice> device)
 
     bd->SharedMetalContext.commandAllocators = commandAllocators;
 
-    bd->SharedMetalContext.argumentTable = [device newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
-    IM_ASSERT(bd->SharedMetalContext.argumentTable != nil && error == nil);
+    NSMutableArray<id<MTL4ArgumentTable>>* argumentTables = [NSMutableArray array];
+    for (NSUInteger i = 0; i < bd->SharedMetalContext.framesInFlight; i++)
+    {
+        id<MTL4ArgumentTable> argumentTable = [device newArgumentTableWithDescriptor:argumentTableDescriptor error:&error];
+        IM_ASSERT(argumentTable != nil && error == nil);
+        [argumentTables addObject:argumentTable];
+    }
+    bd->SharedMetalContext.argumentTables = argumentTables;
 
     ImGui_ImplMetal_CreateDeviceObjectsForPlatformWindows();
     return true;
@@ -872,6 +923,8 @@ struct ImGuiViewportDataMetal
     MTL4RenderPassDescriptor*   RenderPassDescriptor;
     void*                       Handle = nullptr;
     bool                        FirstFrame = true;
+    bool                        PendingResizePresent = false;
+    int                         AppearingFrames = 4;    // Frames left to also draw it in the main viewport, until macOS shows its window
 };
 
 void ImGui_ImplMetal4_SetDisplaySyncEnabled(bool enabled)
@@ -926,6 +979,7 @@ static void ImGui_ImplMetal_SetWindowSize(ImGuiViewport* viewport, ImVec2 size)
 {
     ImGuiViewportDataMetal* data = (ImGuiViewportDataMetal*)viewport->RendererUserData;
     data->MetalLayer.drawableSize = MakeScaledSize(CGSizeMake(size.x, size.y), data->MetalLayer.contentsScale);
+    data->PendingResizePresent = true;
 }
 
 static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
@@ -954,6 +1008,11 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     CGSize want_size = MakeScaledSize(window.contentView.bounds.size, fb_scale);
     if (!CGSizeEqualToSize(data->MetalLayer.drawableSize, want_size))
         data->MetalLayer.drawableSize = want_size;
+    // Present in a transaction on frames the window is resized, so the content follows its new size (async otherwise,
+    // to not stall). Safe here: secondary viewports render inside the main frame's transaction, which commits each frame.
+    bool resizing = data->PendingResizePresent;
+    data->PendingResizePresent = false;
+    data->MetalLayer.presentsWithTransaction = resizing;
 #endif
 
     id <CAMetalDrawable> drawable = [data->MetalLayer nextDrawable];
@@ -990,6 +1049,38 @@ static void ImGui_ImplMetal_RenderWindow(ImGuiViewport* viewport, void*)
     bd->SharedMetalContext.eventValues[frameSlot] = @(eventValue);
     [bd->SharedMetalContext.commandQueue signalEvent:bd->SharedMetalContext.events[frameSlot] value:eventValue];
 }
+
+#if TARGET_OS_OSX
+// macOS shows a new window 2-3 frames after it is made: until then, also draw the viewport in the main viewport,
+// at the same desktop coordinates, so a torn-off window doesn't go missing. Capped for a window made behind another app.
+static bool ImGui_ImplMetal_AddAppearingViewports(ImDrawData* draw_data, ImDrawData* out_draw_data)
+{
+    if (draw_data->OwnerViewport != ImGui::GetMainViewport() || !(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable))
+        return false;
+    ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
+    bool added = false;
+    for (int i = 1; i < platform_io.Viewports.Size; i++)
+    {
+        ImGuiViewport* viewport = platform_io.Viewports[i];
+        if (ImGuiViewportDataMetal* data = (ImGuiViewportDataMetal*)viewport->RendererUserData) // No data: its window is made after this, in UpdatePlatformWindows()
+        {
+            if (data->AppearingFrames > 0 && (((__bridge NSWindow*)data->Handle).occlusionState & NSWindowOcclusionStateVisible))
+                data->AppearingFrames = 0;
+            if (data->AppearingFrames == 0)
+                continue;
+            data->AppearingFrames--;
+        }
+        if (viewport->DrawData == nullptr)
+            continue;
+        if (!added)
+            *out_draw_data = *draw_data;
+        added = true;
+        for (ImDrawList* draw_list : viewport->DrawData->CmdLists)
+            out_draw_data->AddDrawList(draw_list);
+    }
+    return added;
+}
+#endif
 
 static void ImGui_ImplMetal_InitMultiViewportSupport()
 {
