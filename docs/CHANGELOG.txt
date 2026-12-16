@@ -78,6 +78,7 @@ Other Changes:
     for scrollbar visibility evaluation. (#7252)
   - Fixed BeginChild() with size 0 on an axis using previous content sizes when
     no space was available on that axis, instead of using the minimum child size.
+  - Windows programmatically made offscreen don't attempt to draw their decorations.
 - Tables:
   - With `ImGuiTableFlags_SizingStretchProp`: fixed a division per zero in when
     initializing new columns. Was not very harmful but detectable by UBSan. (#9647)

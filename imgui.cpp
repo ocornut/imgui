@@ -7456,18 +7456,18 @@ static void ImGui::RenderWindowOuterBorders(ImGuiWindow* window)
     }
 }
 
-// Draw background and borders
-// Draw and handle scrollbars
+// Draw background and borders + Draw and handle scrollbars logic
 void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar_rect, bool title_bar_is_highlight, bool handle_borders_and_resize_grips, int allow_resize_flags)
 {
     ImGuiContext& g = *GImGui;
     ImGuiStyle& style = g.Style;
     ImGuiWindowFlags flags = window->Flags;
 
-    // Ensure that Scrollbar() doesn't read last frame's SkipItems
-    IM_ASSERT(window->BeginCount == 0);
-    window->SkipItems = false;
-    window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
+    // Coarse clip when code has enforced an off screen position.
+    // - OK because outer borders are currently inside window geometry.
+    // - Will stop submitting scrollbars which is technically incorrect but I can't think of a case where it would matter. Open an issue if this is problem.
+    if (window->OuterRectClipped.Min.x >= window->OuterRectClipped.Max.x || window->OuterRectClipped.Min.y >= window->OuterRectClipped.Max.y)
+        return;
 
     // Draw window + handle manual resize
     // As we highlight the title bar when want_focus is set, multiple reappearing windows will have their title bar highlighted on their reappearing frame.
@@ -7524,10 +7524,15 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
         }
 
         // Scrollbars
+        // (ensure that Scrollbar() doesn't read last frame's SkipItems)
+        IM_ASSERT(window->BeginCount == 0);
+        window->SkipItems = false;
+        window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
         if (window->ScrollbarX)
             Scrollbar(ImGuiAxis_X);
         if (window->ScrollbarY)
             Scrollbar(ImGuiAxis_Y);
+        window->DC.NavLayerCurrent = ImGuiNavLayer_Main;
 
         // Render resize grips (after their input handling so we don't have a frame of latency)
         if (allow_resize_flags & 0xF0)
@@ -7561,7 +7566,6 @@ void ImGui::RenderWindowDecorations(ImGuiWindow* window, const ImRect& title_bar
         if (handle_borders_and_resize_grips)
             RenderWindowOuterBorders(window);
     }
-    window->DC.NavLayerCurrent = ImGuiNavLayer_Main;
 }
 
 // Render title text, collapse button, close button
