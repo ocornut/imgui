@@ -1440,25 +1440,23 @@ static void ImGui_ImplGlfw_SetWindowFloating(ImGui_ImplGlfw_Data* bd, GLFWwindow
 }
 #endif // IMGUI_GLFW_HAS_SETWINDOWFLOATING
 
-#if GLFW_HAS_X11
-static GLFWwindow* ImGui_ImplGlfw_GetWindowFromViewport(ImGuiViewport* viewport)
-{
-    return viewport != nullptr ? (GLFWwindow*)viewport->PlatformHandle : nullptr;
-}
-
 // GLFW doesn't provide a way to set the parent of a window. Window managers keep a window above the one it is "transient for".
-static void ImGui_ImplGlfw_SetWindowParent(ImGui_ImplGlfw_Data* bd, GLFWwindow* window, GLFWwindow* parent_window)
+static void ImGui_ImplGlfw_SetWindowParent(ImGui_ImplGlfw_Data* bd, ImGui_ImplGlfw_ViewportData* vd, GLFWwindow* parent_window)
 {
-    if (bd->X11Module == nullptr)
-        return;
-    Display* display = glfwGetX11Display();
-    if (parent_window != nullptr)
-        bd->XSetTransientForHint(display, glfwGetX11Window(window), glfwGetX11Window(parent_window));
-    else
-        bd->XDeleteProperty(display, glfwGetX11Window(window), XA_WM_TRANSIENT_FOR);
-    bd->XFlush(display);
-}
+    IM_UNUSED(bd);
+#if GLFW_HAS_X11
+    if (bd->X11Module != nullptr)
+    {
+        Display* display = glfwGetX11Display();
+        if (parent_window != nullptr)
+            bd->XSetTransientForHint(display, glfwGetX11Window(vd->Window), glfwGetX11Window(parent_window));
+        else
+            bd->XDeleteProperty(display, glfwGetX11Window(vd->Window), XA_WM_TRANSIENT_FOR);
+        bd->XFlush(display);
+    }
 #endif
+    vd->ParentWindow = parent_window;
+}
 
 static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
 {
@@ -1490,11 +1488,8 @@ static void ImGui_ImplGlfw_CreateWindow(ImGuiViewport* viewport)
 #ifdef IMGUI_GLFW_HAS_SETWINDOWFLOATING
     ImGui_ImplGlfw_SetWindowFloating(bd, vd->Window);
 #endif
-#if GLFW_HAS_X11
-    vd->ParentWindow = ImGui_ImplGlfw_GetWindowFromViewport(viewport->ParentViewport);
-    if (vd->ParentWindow != nullptr)
-        ImGui_ImplGlfw_SetWindowParent(bd, vd->Window, vd->ParentWindow);
-#endif
+    if (GLFWwindow* parent_window = (viewport->ParentViewport ? (GLFWwindow*)viewport->ParentViewport->PlatformHandle : nullptr))
+        ImGui_ImplGlfw_SetWindowParent(bd, vd, parent_window);
 #ifdef _WIN32
     viewport->PlatformHandleRaw = glfwGetWin32Window(vd->Window);
     ::SetPropA((HWND)viewport->PlatformHandleRaw, "IMGUI_BACKEND_DATA", bd);
@@ -1672,24 +1667,17 @@ static void ImGui_ImplGlfw_SetWindowAlpha(ImGuiViewport* viewport, float alpha)
 
 static void ImGui_ImplGlfw_UpdateWindow(ImGuiViewport* viewport)
 {
-    ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
-    IM_UNUSED(bd);
-    IM_UNUSED(viewport);
-
-#if GLFW_HAS_X11
     // Update parent if it changed _after_ creation.
     // This is for advanced apps that are manipulating ParentViewportID manually.
+    ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
     if (ImGui_ImplGlfw_ViewportData* vd = (ImGui_ImplGlfw_ViewportData*)viewport->PlatformUserData)
     {
-        GLFWwindow* new_parent = ImGui_ImplGlfw_GetWindowFromViewport(viewport->ParentViewport);
-        if (vd->WindowOwned && new_parent != vd->ParentWindow)
-        {
-            vd->ParentWindow = new_parent;
-            ImGui_ImplGlfw_SetWindowParent(bd, vd->Window, vd->ParentWindow);
-        }
+        GLFWwindow* parent_window = (viewport->ParentViewport ? (GLFWwindow*)viewport->ParentViewport->PlatformHandle : nullptr);
+        if (vd->WindowOwned && parent_window != vd->ParentWindow)
+            ImGui_ImplGlfw_SetWindowParent(bd, vd, parent_window);
     }
-#endif
 
+    // Update input mode
 #if GLFW_HAS_LOCK_KEY_MODS
     if (GLFWwindow* window = (GLFWwindow*)viewport->PlatformHandle)
         if (window != bd->Window && (bool)glfwGetInputMode(window, GLFW_LOCK_KEY_MODS) != bd->IsLockKeyMods)
