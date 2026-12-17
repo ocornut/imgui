@@ -650,9 +650,6 @@ static bool ImGui_ImplSDL3_Init(SDL_Window* window, SDL_Renderer* renderer, void
     // From 2.0.22: Disable auto-capture, this is preventing drag and drop across multiple windows (see #5710)
     SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
 
-    // SDL 3.x : see https://github.com/libsdl-org/SDL/issues/6659
-    SDL_SetHint("SDL_BORDERLESS_WINDOWED_STYLE", "0");
-
     // We need SDL_CaptureMouse(), SDL_GetGlobalMouseState() from SDL 2.0.4+ to support multiple viewports.
     // We left the call to ImGui_ImplSDL3_InitPlatformInterface() outside of #ifdef to avoid unused-function warnings.
     if (io.BackendFlags & ImGuiBackendFlags_PlatformHasViewports)
@@ -1104,7 +1101,22 @@ static void ImGui_ImplSDL3_CreateWindow(ImGuiViewport* viewport)
     sdl_flags |= (viewport->Flags & ImGuiViewportFlags_NoDecoration) ? 0 : SDL_WINDOW_RESIZABLE;
     sdl_flags |= (viewport->Flags & ImGuiViewportFlags_NoTaskBarIcon) ? SDL_WINDOW_UTILITY : 0;
     sdl_flags |= (viewport->Flags & ImGuiViewportFlags_TopMost) ? SDL_WINDOW_ALWAYS_ON_TOP : 0;
+    // SDL 3.x : see https://github.com/libsdl-org/SDL/issues/6659
+    // Scope SDL_BORDERLESS_WINDOWED_STYLE=0 to secondary viewport creation so we don't mutate the global hint
+    // for the application's main window (which breaks Win32 WS_CAPTION/WS_SYSMENU preservation on maximize/restore).
+    const char* prev_borderless_style = SDL_GetHint("SDL_BORDERLESS_WINDOWED_STYLE");
+    char* saved_borderless_style = prev_borderless_style ? SDL_strdup(prev_borderless_style) : nullptr;
+    SDL_SetHint("SDL_BORDERLESS_WINDOWED_STYLE", "0");
     vd->Window = SDL_CreateWindow("No Title Yet", (int)viewport->Size.x, (int)viewport->Size.y, sdl_flags);
+    if (saved_borderless_style != nullptr)
+    {
+        SDL_SetHint("SDL_BORDERLESS_WINDOWED_STYLE", saved_borderless_style);
+        SDL_free(saved_borderless_style);
+    }
+    else
+    {
+        SDL_ResetHint("SDL_BORDERLESS_WINDOWED_STYLE");
+    }
     vd->WindowID = SDL_GetWindowID(vd->Window);
 #ifndef __APPLE__ // On Mac, SDL3 Parenting appears to prevent viewport from appearing in another monitor
     SDL_SetWindowParent(vd->Window, vd->ParentWindow);
