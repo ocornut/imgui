@@ -10499,12 +10499,13 @@ static void ImGui::TabBarScrollToTab(ImGuiTabBar* tab_bar, ImGuiID tab_id, ImGui
 
     // Clamp attempt to scroll to leading/trailing sections items.
     // This could be done at the TabBarScrollingButtons() call site as well, but here works.
+    if (sections[1].TabCount == 0)
+        return;
     if (tab->Flags & ImGuiTabItemFlags_Leading)
         tab = &tab_bar->Tabs[sections[0].TabCount];
     else if (tab->Flags & ImGuiTabItemFlags_Trailing)
-        tab = &tab_bar->Tabs[sections[0].TabCount + sections[1].TabCount];
-    if (tab->Flags & ImGuiTabItemFlags_SectionMask_)
-        return;
+        tab = &tab_bar->Tabs[sections[0].TabCount + sections[1].TabCount - 1];
+    IM_ASSERT((tab->Flags & ImGuiTabItemFlags_SectionMask_) == 0);
 
     // When scrolling to make Tab N+1 visible always make a bit of N visible to suggest more scrolling area (since we don't have a scrollbar)
     // Disable the margin if the scrolling section is too small for the target tab: prefer displaying a maximum of the label.
