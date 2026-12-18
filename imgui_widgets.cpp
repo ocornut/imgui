@@ -2607,9 +2607,11 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
     if (!g.DragCurrentAccumDirty)
         return false;
 
+    // Apply accumulated delta
     TYPE v_cur = *v;
     FLOATTYPE v_old_ref_for_accum_remainder = (FLOATTYPE)0.0f;
 
+    int overflow_dir = 0;
     float logarithmic_zero_epsilon = 0.0f; // Only valid when is_logarithmic is true
     const float zero_deadzone_halfsize = 0.0f; // Drag widgets have no deadzone (as it doesn't make sense)
     if (is_logarithmic)
@@ -2624,19 +2626,21 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         v_cur = ScaleValueFromRatioT<TYPE, SIGNEDTYPE, FLOATTYPE>(data_type, v_new_parametric, v_min, v_max, logarithmic_zero_epsilon, zero_deadzone_halfsize);
         v_old_ref_for_accum_remainder = v_old_parametric;
     }
-    else
+    else if (is_floating_point)
     {
         v_cur += (SIGNEDTYPE)g.DragCurrentAccum;
     }
-
-    // Detect integer overflow before rounding. Will clamp after consuming the accumulated delta.
-    int overflow_dir = 0;
-    if (is_bounded && !is_wrapped && !is_floating_point)
+    else
     {
-        if (v_cur > *v && adjust_delta < 0.0f)
-            overflow_dir = -1;
-        if (v_cur < *v && adjust_delta > 0.0f)
-            overflow_dir = +1;
+        // Detect integer overflow before rounding. Will clamp after consuming the accumulated delta.
+        v_cur += (SIGNEDTYPE)g.DragCurrentAccum;
+        if (is_bounded && !is_wrapped)
+        {
+            if (adjust_delta < 0.0f && v_cur > *v)
+                overflow_dir = -1;
+            if (adjust_delta > 0.0f && v_cur < *v)
+                overflow_dir = +1;
+        }
     }
 
     // Round to user desired precision based on format string
@@ -2660,6 +2664,7 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
     if (v_cur == (TYPE)-0)
         v_cur = (TYPE)0;
 
+    // Clamp or wrap values
     if (*v != v_cur && is_bounded)
     {
         if (is_wrapped)
@@ -2672,14 +2677,10 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
             v_cur = (TYPE)(v_min + offset);
             IM_ASSERT_PARANOID(v_cur >= v_min && v_cur <= v_max);
         }
+        else if (overflow_dir != 0)
+            v_cur = (overflow_dir < 0) ? v_min : v_max;
         else
-        {
-            // Clamp values
-            if (v_cur < v_min || overflow_dir < 0)
-                v_cur = v_min;
-            if (v_cur > v_max || overflow_dir > 0)
-                v_cur = v_max;
-        }
+            v_cur = ImClamp(v_cur, v_min, v_max);
     }
 
     // Apply result
