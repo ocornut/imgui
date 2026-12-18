@@ -10489,10 +10489,15 @@ static void ImGui::TabBarScrollToTab(ImGuiTabBar* tab_bar, ImGuiID tab_id, ImGui
 
     // Clamp attempt to scroll to leading/trailing sections items.
     // This could be done at the TabBarScrollingButtons() call site as well, but here works.
-    if (tab->Flags & ImGuiTabItemFlags_Leading)
-        tab = &tab_bar->Tabs[sections[0].TabCount];
-    else if (tab->Flags & ImGuiTabItemFlags_Trailing)
-        tab = &tab_bar->Tabs[sections[0].TabCount + sections[1].TabCount];
+    if (tab->Flags & ImGuiTabItemFlags_SectionMask_)
+    {
+        if (sections[1].TabCount == 0)
+            return;
+        if (tab->Flags & ImGuiTabItemFlags_Leading)
+            tab = &tab_bar->Tabs[sections[0].TabCount];
+        else if (tab->Flags & ImGuiTabItemFlags_Trailing)
+            tab = &tab_bar->Tabs[sections[0].TabCount + sections[1].TabCount - 1];
+    }
     if (tab->Flags & ImGuiTabItemFlags_SectionMask_)
         return;
 
