@@ -98,6 +98,9 @@ Other Changes:
     a value at or below the minimum caused an integer overflow.
   - Fixed logarithmic integer drags occasionally moving backwards or jumping
     to the end of the range due to precision loss.
+  - Fixed integer drags occasionally jumping to the opposite end of the range
+    when overflowing, depending on compiler optimizations. Also fixed signed
+    overflow when calculating drag deltas for unsigned integers.
 - Tab Bars:
   - Fixed out of bound access in the case when there are no tabs in the
     central/scrollable section. (Regression in 1.93.0). (#9655) [@micb25]

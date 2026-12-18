@@ -2641,13 +2641,15 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
     }
     else
     {
+        // Use unsigned arithmetic to avoid signed overflow.
         // Detect integer overflow before rounding. Will clamp after consuming the accumulated delta.
-        v_cur += (SIGNEDTYPE)g.DragCurrentAccum;
+        const SIGNEDTYPE delta = (SIGNEDTYPE)g.DragCurrentAccum;
+        v_cur = (TYPE)((ImU64)*v + (ImU64)delta);
         if (is_bounded && !is_wrapped)
         {
-            if (adjust_delta < 0.0f && v_cur > *v)
+            if (delta < 0 && v_cur > *v)
                 overflow_dir = -1;
-            if (adjust_delta > 0.0f && v_cur < *v)
+            if (delta > 0 && v_cur < *v)
                 overflow_dir = +1;
         }
     }
@@ -2664,10 +2666,10 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         float v_new_parametric = ScaleRatioFromValueT<TYPE, SIGNEDTYPE, FLOATTYPE>(data_type, v_cur, v_min, v_max, logarithmic_zero_epsilon, zero_deadzone_halfsize);
         g.DragCurrentAccum -= (float)(v_new_parametric - v_old_ref_for_accum_remainder);
     }
-    else
-    {
+    else if (is_floating_point)
         g.DragCurrentAccum -= (float)((SIGNEDTYPE)v_cur - (SIGNEDTYPE)*v);
-    }
+    else
+        g.DragCurrentAccum -= (float)(SIGNEDTYPE)((ImU64)v_cur - (ImU64)*v);
 
     // Lose zero sign for float/double
     if (v_cur == (TYPE)-0)
