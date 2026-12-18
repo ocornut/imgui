@@ -88,6 +88,9 @@ Other Changes:
 - Multi-Select:
   - Fixed Box-Select interfering with clicking on empty space of an overlapping
     child popup. (#9656, #8364) [@dougbinks]
+- Drags, Slides:
+  - Fixed `DragScalar()` clamping to the wrong end of the range when increasing
+    a value at or below the minimum caused an integer overflow.
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)

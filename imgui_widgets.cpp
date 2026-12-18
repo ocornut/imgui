@@ -2629,6 +2629,16 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         v_cur += (SIGNEDTYPE)g.DragCurrentAccum;
     }
 
+    // Detect integer overflow before rounding. Will clamp after consuming the accumulated delta.
+    int overflow_dir = 0;
+    if (is_bounded && !is_wrapped && !is_floating_point)
+    {
+        if (v_cur > *v && adjust_delta < 0.0f)
+            overflow_dir = -1;
+        if (v_cur < *v && adjust_delta > 0.0f)
+            overflow_dir = +1;
+    }
+
     // Round to user desired precision based on format string
     if (is_floating_point && !(flags & ImGuiSliderFlags_NoRoundToFormat))
         v_cur = RoundScalarWithFormatT<TYPE>(format, data_type, v_cur);
@@ -2664,10 +2674,10 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         }
         else
         {
-            // Clamp values + handle overflow/wrap-around for integer types.
-            if (v_cur < v_min || (v_cur > *v && adjust_delta < 0.0f && !is_floating_point))
+            // Clamp values
+            if (v_cur < v_min || overflow_dir < 0)
                 v_cur = v_min;
-            if (v_cur > v_max || (v_cur < *v && adjust_delta > 0.0f && !is_floating_point))
+            if (v_cur > v_max || overflow_dir > 0)
                 v_cur = v_max;
         }
     }
