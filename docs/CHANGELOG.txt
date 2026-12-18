@@ -85,6 +85,9 @@ Other Changes:
   - With `ImGuiTableFlags_SizingStretchProp`: improved initial auto-fit output
     for non-resizable columns. Fixed oversized auto-resizing parent windows
     caused by provisional weights columns. (#9647)
+- Multi-Select:
+  - Fixed Box-Select interfering with clicking on empty space of an overlapping
+    child popup. (#9656, #8364) [@dougbinks]
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
