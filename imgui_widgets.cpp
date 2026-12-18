@@ -2625,6 +2625,15 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         float v_new_parametric = v_old_parametric + g.DragCurrentAccum;
         v_cur = ScaleValueFromRatioT<TYPE, SIGNEDTYPE, FLOATTYPE>(data_type, v_new_parametric, v_min, v_max, logarithmic_zero_epsilon, zero_deadzone_halfsize);
         v_old_ref_for_accum_remainder = v_old_parametric;
+
+        // Avoid moving backwards due to precision loss in the logarithmic round-trip.
+        if (!is_floating_point)
+        {
+            if (v_new_parametric >= v_old_parametric && v_cur < *v)
+                v_cur = *v;
+            if (v_new_parametric <= v_old_parametric && v_cur > *v)
+                v_cur = *v;
+        }
     }
     else if (is_floating_point)
     {

@@ -96,6 +96,8 @@ Other Changes:
 - Drags, Sliders:
   - Fixed `DragScalar()` clamping to the wrong end of the range when increasing
     a value at or below the minimum caused an integer overflow.
+  - Fixed logarithmic integer drags occasionally moving backwards or jumping
+    to the end of the range due to precision loss.
 - Tab Bars:
   - Fixed out of bound access in the case when there are no tabs in the
     central/scrollable section. (Regression in 1.93.0). (#9655) [@micb25]
