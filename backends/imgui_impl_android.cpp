@@ -23,7 +23,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
-//  2026-12-19: Backends: fix the "imgui_impl_android multi-context crosstalk in the same process" issue. (#9657)
+//  2026-12-21: Fixed support for multi-contexts. (#9657, #9660)
 //  2026-07-15: Inputs: clear mouse position on touch release (AMOTION_EVENT_ACTION_UP) to prevent items from staying in hovered state. (#6627, #9474)
 //  2023-04-11: Inputs: calling new io.AddMouseSourceEvent() to discriminate Mouse from Touch events.
 //  2022-09-26: Inputs: renamed ImGuiKey_ModXXX introduced in 1.87 to ImGuiMod_XXX (old names still supported).
@@ -46,17 +46,16 @@ static char                                     g_LogTag[] = "ImGuiExample";
 // Android data
 struct ImGui_ImplAndroid_Data
 {
-    double                      Time;       // original g_Time static variable
-    ANativeWindow*              Window;     // original g_Window static variable
+    double                      Time;
+    ANativeWindow*              Window;
 
     ImGui_ImplAndroid_Data()    { memset((void*)this, 0, sizeof(*this)); }
 };
 
+// Backend data stored in io.BackendRendererUserData to allow support for multiple Dear ImGui contexts
 static ImGui_ImplAndroid_Data* ImGui_ImplAndroid_GetBackendData()
 {
-    return ImGui::GetCurrentContext()
-           ? (ImGui_ImplAndroid_Data*) ImGui::GetIO().BackendPlatformUserData
-           : nullptr;
+    return ImGui::GetCurrentContext() ? (ImGui_ImplAndroid_Data*)ImGui::GetIO().BackendPlatformUserData : nullptr;
 }
 
 static ImGuiKey ImGui_ImplAndroid_KeyCodeToImGuiKey(int32_t key_code)
@@ -283,7 +282,7 @@ bool ImGui_ImplAndroid_Init(ANativeWindow* window)
 {
     ImGuiIO& io = ImGui::GetIO();
     IMGUI_CHECKVERSION();
-    IM_ASSERT(io.BackendPlatformUserData == nullptr && "Already initialized a platform backend?");
+    IM_ASSERT(io.BackendPlatformUserData == nullptr && "Already initialized a platform backend!");
 
     // Setup backend capabilities flags
     ImGui_ImplAndroid_Data* bd = IM_NEW(ImGui_ImplAndroid_Data)();
@@ -304,17 +303,17 @@ void ImGui_ImplAndroid_Shutdown()
 
     io.BackendPlatformUserData = nullptr;
     io.BackendPlatformName = nullptr;
-
     IM_DELETE(bd);
 }
 
 void ImGui_ImplAndroid_NewFrame()
 {
     ImGui_ImplAndroid_Data* bd = ImGui_ImplAndroid_GetBackendData();
-    IM_ASSERT(bd != nullptr && "Context or backend not initialized? Did you call ImGui_ImplAndroid_GetBackendData()?");
+    IM_ASSERT(bd != nullptr && "Context or backend not initialized! Did you call ImGui_ImplAndroid_GetBackendData()?");
     ImGuiIO& io = ImGui::GetIO();
 
     // Setup display size (every frame to accommodate for window resizing)
+    // FIXME: DisplayFramebufferScale is always 1.0
     int32_t window_width = ANativeWindow_getWidth(bd->Window);
     int32_t window_height = ANativeWindow_getHeight(bd->Window);
     int display_width = window_width;
