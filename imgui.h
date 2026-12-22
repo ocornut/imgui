@@ -1760,8 +1760,8 @@ enum ImGuiConfigFlags_
     ImGuiConfigFlags_IsSRGB                 = 1 << 20,  // Application is SRGB-aware.
     ImGuiConfigFlags_IsTouchScreen          = 1 << 21,  // Application is using a touch screen instead of a mouse.
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
-    ImGuiConfigFlags_NavEnableSetMousePos   = 1 << 2,   // [moved/renamed in 1.91.4] -> use bool io.ConfigNavMoveSetMousePos
-    ImGuiConfigFlags_NavNoCaptureKeyboard   = 1 << 3,   // [moved/renamed in 1.91.4] -> use bool io.ConfigNavCaptureKeyboard
+    //ImGuiConfigFlags_NavEnableSetMousePos = 1 << 2,   // [moved/renamed in 1.91.4] -> use bool io.ConfigNavMoveSetMousePos
+    //ImGuiConfigFlags_NavNoCaptureKeyboard = 1 << 3,   // [moved/renamed in 1.91.4] -> use bool io.ConfigNavCaptureKeyboard (opposite value)
 #endif
 };
 
@@ -1843,7 +1843,7 @@ enum ImGuiCol_
     ImGuiCol_COUNT,
 
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
-    ImGuiCol_NavHighlight         = ImGuiCol_NavCursor,         // [renamed in 1.91.4]
+    //ImGuiCol_NavHighlight       = ImGuiCol_NavCursor,         // [renamed in 1.91.4]
     //ImGuiCol_TabActive          = ImGuiCol_TabSelected,       // [renamed in 1.90.9]
     //ImGuiCol_TabUnfocused       = ImGuiCol_TabDimmed,         // [renamed in 1.90.9]
     //ImGuiCol_TabUnfocusedActive = ImGuiCol_TabDimmedSelected, // [renamed in 1.90.9]
@@ -2815,7 +2815,7 @@ struct ImGuiTextFilter
     IMGUI_API bool      Draw(const char* label = "Filter");
     IMGUI_API bool      DrawWithHint(const char* label = "Filter", const char* hint = "incl -excl");
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
-    inline bool         Draw(const char* label, float width)            { if (width != 0.0f) ImGui::SetNextItemWidth(width); return Draw(label); }
+    inline bool         Draw(const char* label, float width)            { if (width != 0.0f) ImGui::SetNextItemWidth(width); return Draw(label); } // Obsoleted in 1.93.0
 #endif
 
     // Members

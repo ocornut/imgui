@@ -41,9 +41,11 @@ HOW TO UPDATE?
 
 Breaking Changes:
 
-- Commented out legacy `ImGuiKey_COUNT` which was obsoleted in 1.91.5:
-  it was error-prone/misleading because valid keys don't start at 0.
-  Consider usin `ImGuiKey_NamedKey_BEGIN`/``ImGuiKey_NamedKey_END`.
+- Commented out legacy enums/flags which were obsoleted in 1.91.4/1.91.5:
+  - `ImGuiKey_COUNT`: was error-prone/misleading because valid keys don't start at 0 --> use ImGuiKey_NamedKey_BEGIN/ImGuiKey_NamedKey_END instead.
+  - `ImGuiConfigFlags_NavEnableSetMousePos` --> use `io.ConfigNavMoveSetMousePos` (#2517, #2009)
+  - `ImGuiConfigFlags_NavNoCaptureKeyboard` --> use `io.ConfigNavCaptureKeyboard` (opposite value)
+  - `ImGuiCol_NavHighlight`                 --> use `ImGuiCol_NavCursor`
 - Backends:
   - Vulkan: added `VkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`
     Kept inline redirection function.
