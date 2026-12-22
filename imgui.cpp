@@ -11390,16 +11390,16 @@ static void ImGui::ErrorCheckNewFrameSanityChecks()
         IM_ASSERT(g.Style.FontScaleMain == 1.0f && "Since 1.92: use style.FontScaleMain instead of g.IO.FontGlobalScale!");
 
     // Remap legacy names
-    if (g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableSetMousePos)
-    {
-        g.IO.ConfigNavMoveSetMousePos = true;
-        g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavEnableSetMousePos;
-    }
-    if (g.IO.ConfigFlags & ImGuiConfigFlags_NavNoCaptureKeyboard)
-    {
-        g.IO.ConfigNavCaptureKeyboard = false;
-        g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavNoCaptureKeyboard;
-    }
+    //if (g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableSetMousePos)
+    //{
+    //    g.IO.ConfigNavMoveSetMousePos = true;
+    //    g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavEnableSetMousePos;
+    //}
+    //if (g.IO.ConfigFlags & ImGuiConfigFlags_NavNoCaptureKeyboard)
+    //{
+    //    g.IO.ConfigNavCaptureKeyboard = false;
+    //    g.IO.ConfigFlags &= ~ImGuiConfigFlags_NavNoCaptureKeyboard;
+    //}
 
     // Remap legacy clipboard handlers (OBSOLETED in 1.91.1, August 2024)
     //if (g.IO.GetClipboardTextFn != NULL && (g.PlatformIO.Platform_GetClipboardTextFn == NULL || g.PlatformIO.Platform_GetClipboardTextFn == Platform_GetClipboardTextFn_DefaultImpl))
