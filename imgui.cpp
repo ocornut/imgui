@@ -18995,6 +18995,24 @@ static ImVec2 FixLargeWindowsWhenUndocking(const ImVec2& size, ImGuiViewport* re
     return ImMin(size, max_size);
 }
 
+static void DockNodeDetachWindowFromHost(ImGuiDockNode* node, ImGuiWindow* window)
+{
+    window->Flags &= ~ImGuiWindowFlags_ChildWindow;
+    if (window->ParentWindow)
+        window->ParentWindow->DC.ChildWindows.find_erase(window);
+    ImGui::UpdateWindowParentAndRootLinks(window, window->Flags, NULL); // Update immediately
+
+    if (node->HostWindow && node->HostWindow->ViewportOwned)
+    {
+        // When undocking from a user interaction this will always run in NewFrame() and have not much effect.
+        // But mid-frame, if we clear viewport we need to mark window as hidden as well.
+        window->Viewport = NULL;
+        window->ViewportId = 0;
+        window->ViewportOwned = false;
+        window->Hidden = true;
+    }
+}
+
 void ImGui::DockContextProcessUndockWindow(ImGuiContext* ctx, ImGuiWindow* window, bool clear_persistent_docking_ref)
 {
     ImGuiContext& g = *ctx;
@@ -19042,12 +19060,8 @@ void ImGui::DockContextProcessUndockNode(ImGuiContext* ctx, ImGuiDockNode* node)
 
     node->Size = FixLargeWindowsWhenUndocking(node->Size, node->Windows[0]->Viewport);
     for (ImGuiWindow* window : node->Windows)
-    {
-        window->Flags &= ~ImGuiWindowFlags_ChildWindow;
-        if (window->ParentWindow)
-            window->ParentWindow->DC.ChildWindows.find_erase(window);
-        UpdateWindowParentAndRootLinks(window, window->Flags, NULL);
-    }
+        DockNodeDetachWindowFromHost(node, window);
+    node->HostWindow = NULL; // Don't transfer the former root's viewport to the detached node. (#9659)
     node->AuthorityForPos = node->AuthorityForSize = ImGuiDataAuthority_DockNode;
     node->WantMouseMove = true;
     MarkIniSettingsDirty();
@@ -19222,20 +19236,7 @@ static void ImGui::DockNodeRemoveWindow(ImGuiDockNode* node, ImGuiWindow* window
     window->DockNode = NULL;
     window->DockIsActive = window->DockTabWantClose = false;
     window->DockId = save_dock_id;
-    window->Flags &= ~ImGuiWindowFlags_ChildWindow;
-    if (window->ParentWindow)
-        window->ParentWindow->DC.ChildWindows.find_erase(window);
-    UpdateWindowParentAndRootLinks(window, window->Flags, NULL); // Update immediately
-
-    if (node->HostWindow && node->HostWindow->ViewportOwned)
-    {
-        // When undocking from a user interaction this will always run in NewFrame() and have not much effect.
-        // But mid-frame, if we clear viewport we need to mark window as hidden as well.
-        window->Viewport = NULL;
-        window->ViewportId = 0;
-        window->ViewportOwned = false;
-        window->Hidden = true;
-    }
+    DockNodeDetachWindowFromHost(node, window);
 
     // Remove window
     bool erased = false;

@@ -153,7 +153,9 @@ Docking+Viewports Branch:
     path broke in 1.89.8).
 - Viewports:
   - Fixed an issue losing window size when collapsing/uncollapsing a window in a
-    standalone viewports, if the backends emits a PlatformRequestResize event. (#9529)
+    standalone viewports, if the backends emits a `PlatformRequestResize` event. (#9529)
+  - Fixed remaining windows in a secondary viewport becoming unresponsive to mouse
+    input after undocking a whole node (from the window menu button) from a split. (#9659)
 - Backends:
   - DirectX12: fixed when shutting down the Platform Backend before the Renderer Backend,
     when multi-viewports are enabled.
