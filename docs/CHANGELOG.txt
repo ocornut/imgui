@@ -41,6 +41,9 @@ HOW TO UPDATE?
 
 Breaking Changes:
 
+- Commented out legacy `ImGuiKey_COUNT` which was obsoleted in 1.91.5:
+  it was error-prone/misleading because valid keys don't start at 0.
+  Consider usin `ImGuiKey_NamedKey_BEGIN`/``ImGuiKey_NamedKey_END`.
 - Backends:
   - Vulkan: added `VkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`
     Kept inline redirection function.
