@@ -147,6 +147,10 @@ Other Changes:
 
 Docking+Viewports Branch:
 
+- Docking:
+  - Fixed clamping large windows exceeding 90% of the monitor's work area when
+    undocking a tab from a secondary viewport (QoL feature from 1.83, this specific
+    path broke in 1.89.8).
 - Viewports:
   - Fixed an issue losing window size when collapsing/uncollapsing a window in a
     standalone viewports, if the backends emits a PlatformRequestResize event. (#9529)
