@@ -156,6 +156,8 @@ Docking+Viewports Branch:
     standalone viewports, if the backends emits a `PlatformRequestResize` event. (#9529)
   - Fixed remaining windows in a secondary viewport becoming unresponsive to mouse
     input after undocking a whole node (from the window menu button) from a split. (#9659)
+  - Fixed a race condition where focusing a window via CTRL+Tab while destroying
+    its viewport can call `Platform_SetWindowFocus()` with a null viewport.
 - Backends:
   - DirectX12: fixed when shutting down the Platform Backend before the Renderer Backend,
     when multi-viewports are enabled.
