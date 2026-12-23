@@ -41,6 +41,11 @@ HOW TO UPDATE?
 
 Breaking Changes:
 
+- Commented out legacy enums/flags which were obsoleted in 1.91.4/1.91.5:
+  - `ImGuiKey_COUNT`: was error-prone/misleading because valid keys don't start at 0 --> use ImGuiKey_NamedKey_BEGIN/ImGuiKey_NamedKey_END instead.
+  - `ImGuiConfigFlags_NavEnableSetMousePos` --> use `io.ConfigNavMoveSetMousePos` (#2517, #2009)
+  - `ImGuiConfigFlags_NavNoCaptureKeyboard` --> use `io.ConfigNavCaptureKeyboard` (opposite value)
+  - `ImGuiCol_NavHighlight`                 --> use `ImGuiCol_NavCursor`
 - Backends:
   - Vulkan: added `VkDevice` parameter to `ImGui_ImplVulkan_LoadFunctions()`
     Kept inline redirection function.
@@ -78,15 +83,36 @@ Other Changes:
     for scrollbar visibility evaluation. (#7252)
   - Fixed BeginChild() with size 0 on an axis using previous content sizes when
     no space was available on that axis, instead of using the minimum child size.
+  - Windows programmatically made offscreen don't attempt to draw their decorations.
 - Tables:
   - With `ImGuiTableFlags_SizingStretchProp`: fixed a division per zero in when
     initializing new columns. Was not very harmful but detectable by UBSan. (#9647)
   - With `ImGuiTableFlags_SizingStretchProp`: improved initial auto-fit output
     for non-resizable columns. Fixed oversized auto-resizing parent windows
     caused by provisional weights columns. (#9647)
+- Multi-Select:
+  - Fixed Box-Select interfering with clicking on empty space of an overlapping
+    child popup. (#9656, #8364) [@dougbinks]
+- Drags, Sliders:
+  - Fixed `DragScalar()` clamping to the wrong end of the range when increasing
+    a value at or below the minimum caused an integer overflow.
+  - Fixed logarithmic integer drags occasionally moving backwards or jumping
+    to the end of the range due to precision loss.
+  - Fixed integer drags occasionally jumping to the opposite end of the range
+    when overflowing, depending on compiler optimizations. Also fixed signed
+    overflow when calculating drag deltas for unsigned integers.
+- Tab Bars:
+  - Fixed out of bound access in the case when there are no tabs in the
+    central/scrollable section. (Regression in 1.93.0). (#9655) [@micb25]
 - ColorEdit:
   - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
     legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
+- ImGuiTextFilter:
+  - Added `SetFilter()` helper. (#2435)
+- Fonts:
+  - Fixed minor issues with the first measurement of a new very large glyph.
+    (large glyphs use an alternative path where width/metrics are loaded
+    without rasterizing/packing). (#9540, #8758, #8465) [@lhecker]
 - DrawList:
   - AddRect(): workaround for a MSVC /O2 compiler bug introduced in MSVC 19.44 (VS2022 17.14+)
     which corrupted output in the `_AddRectTinyRounding()` path. (#9651) [@soufianekhiat]
@@ -102,6 +128,7 @@ Other Changes:
   - Allegro5, Metal, Metal4, OpenGL 2/3, SDLGPU3, SDLRenderer2/3, Vulkan, WGPU:
     round scissor rectangle consistently across all backends so that accidentally
     fractional ClipRect values gets interpreted the same way. (#9641, #4464) [@johmani]
+  - Android: fixed support for multiple contexts. (#9660, #9657) [@wyq0918dev]
   - GLFW: on Windows/X11/Wayland, if GLFW_LOCK_KEY_MODS is set (GLFW 3.3+): translate
     keypad presses when NumLock is disabled. (#9627) [@JamesWrigley]
   - GLFW: fixed occasional incorrect `io.DisplayFramebufferScale` values during
