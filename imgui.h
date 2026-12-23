@@ -3747,6 +3747,7 @@ struct ImFontConfig
     ImFont*         DstFont;                // Target font (as we merging fonts, multiple ImFontConfig may target the same font)
     const ImFontLoader* FontLoader;         // Custom font backend for this source (default source is the one stored in ImFontAtlas)
     void*           FontLoaderData;         // Font loader opaque storage (per font config)
+    size_t          BakedLoaderDataOffset;  // Byte offset into ImFontBaked::FontLoaderDatas, shared by all baked sizes of DstFont
 
 #ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
     bool            PixelSnapV;             // true    // [Obsoleted in 1.91.6] Align Scaled GlyphOffset.y to pixel boundaries.

@@ -3827,6 +3827,7 @@ void ImTextureData::DestroyPixels()
 // - ImFontAtlasPackGetRect()
 //-----------------------------------------------------------------------------
 // - ImFontBaked_BuildGrowIndex()
+// - ImFont_LoadGlyph()
 // - ImFontBaked_BuildLoadGlyph()
 // - ImFontBaked_BuildLoadGlyphAdvanceX()
 // - ImFontAtlasDebugLogTextureRequests()
@@ -5387,6 +5388,11 @@ void ImFontAtlasBakedDiscardFontGlyph(ImFontAtlas* atlas, ImFont* font, ImFontBa
     baked->IndexAdvanceX[c] = baked->FallbackAdvanceX;
 }
 
+static void* ImFontBaked_GetLoaderData(ImFontBaked* baked, const ImFontConfig* src)
+{
+    return (baked && baked->FontLoaderDatas) ? (char*)baked->FontLoaderDatas + src->BakedLoaderDataOffset : NULL;
+}
+
 ImFontBaked* ImFontAtlasBakedAdd(ImFontAtlas* atlas, ImFont* font, float font_size, float font_rasterizer_density, ImGuiID baked_id)
 {
     IMGUI_DEBUG_LOG_FONT("[font] Created baked %.2fpx\n", font_size);
@@ -5402,16 +5408,15 @@ ImFontBaked* ImFontAtlasBakedAdd(ImFontAtlas* atlas, ImFont* font, float font_si
     for (ImFontConfig* src : font->Sources) // Cannot easily be cached as we allow changing backend
     {
         const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
+        src->BakedLoaderDataOffset = loader_data_size;
         loader_data_size += loader->FontBakedSrcLoaderDataSize;
     }
     baked->FontLoaderDatas = (loader_data_size > 0) ? IM_ALLOC(loader_data_size) : NULL;
-    char* loader_data_p = (char*)baked->FontLoaderDatas;
     for (ImFontConfig* src : font->Sources)
     {
         const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
         if (loader->FontBakedInit)
-            loader->FontBakedInit(atlas, src, baked, loader_data_p);
-        loader_data_p += loader->FontBakedSrcLoaderDataSize;
+            loader->FontBakedInit(atlas, src, baked, ImFontBaked_GetLoaderData(baked, src));
     }
 
     ImFontAtlasBuildSetupFontBakedBlanks(atlas, baked);
@@ -5456,13 +5461,11 @@ void ImFontAtlasBakedDiscard(ImFontAtlas* atlas, ImFont* font, ImFontBaked* bake
         if (glyph.PackId != ImFontAtlasRectId_Invalid)
             ImFontAtlasPackDiscardRect(atlas, glyph.PackId);
 
-    char* loader_data_p = (char*)baked->FontLoaderDatas;
     for (ImFontConfig* src : font->Sources)
     {
         const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
         if (loader->FontBakedDestroy)
-            loader->FontBakedDestroy(atlas, src, baked, loader_data_p);
-        loader_data_p += loader->FontBakedSrcLoaderDataSize;
+            loader->FontBakedDestroy(atlas, src, baked, ImFontBaked_GetLoaderData(baked, src));
     }
     if (baked->FontLoaderDatas)
     {
@@ -6078,12 +6081,64 @@ static void ImFontAtlas_FontHookRemapCodepoint(ImFontAtlas* atlas, ImFont* font,
     ImU32 data = (ImU32)font->RemapPairs.GetInt((ImGuiID)codepoint, (int)codepoint);
     if (data & (1u << 31))
     {
-        *out_codepoint = (ImWchar)-1;
         *out_font_src_idx = (data & IMFONT_REMAPVALUE_FONTSRCIDX_MASK) >> IMFONT_REMAPVALUE_FONTSRCIDX_SHIFT;
         *out_glyph_idx = (data & IMFONT_REMAPVALUE_GLYPHIDX_MASK) >> IMFONT_REMAPVALUE_GLYPHIDX_SHIFT;
         return;
     }
     *out_codepoint = (ImWchar)data;
+}
+
+// Returns the source index, or -1 if the glyph is missing.
+// Pass baked == NULL to query without loading.
+static int ImFont_LoadGlyph(ImFont* font, ImWchar codepoint, ImFontBaked* baked, ImFontGlyph* out_glyph, float* out_advance_x)
+{
+    ImFontAtlas* atlas = font->OwnerAtlas;
+    ImWchar src_codepoint = codepoint;
+    int src_font_idx = -1, src_glyph_idx = -1;
+    ImFontAtlas_FontHookRemapCodepoint(atlas, font, codepoint, &src_codepoint, &src_font_idx, &src_glyph_idx);
+
+    // Handle remapped codepoints first.
+    if (src_font_idx != -1)
+    {
+        if (src_font_idx >= font->Sources.Size || src_glyph_idx == 0)
+            return -1;
+        ImFontConfig* src = font->Sources[src_font_idx];
+        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
+        if (loader->FontSrcContainsGlyph)
+        {
+            if (!loader->FontSrcContainsGlyph(atlas, src, src_glyph_idx))
+                return -1;
+        }
+        else if (baked == NULL)
+            return -1;
+        if (baked && !loader->FontBakedLoadGlyph(atlas, src, baked, ImFontBaked_GetLoaderData(baked, src), src_glyph_idx, out_glyph, out_advance_x))
+            return -1;
+        return src_font_idx;
+    }
+
+    // Search for the first font that contains the codepoint.
+    for (int src_n = 0; src_n < font->Sources.Size; src_n++)
+    {
+        ImFontConfig* src = font->Sources[src_n];
+        if (!ImFontAtlasBuildAcceptCodepointForSource(src, src_codepoint))
+            continue;
+        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
+        int glyph_index = loader->FontSrcGetGlyphIndexFromCodepoint(atlas, src, src_codepoint);
+        if (glyph_index == 0)
+            continue;
+        if (baked == NULL || loader->FontBakedLoadGlyph(atlas, src, baked, ImFontBaked_GetLoaderData(baked, src), glyph_index, out_glyph, out_advance_x))
+            return src_n;
+
+        // Loaders may fail after having set a subset of the out_glyph fields.
+        // This ensures we reset the glyph for the next retry.
+        if (out_glyph)
+        {
+            *out_glyph = ImFontGlyph();
+            out_glyph->Codepoint = codepoint;
+        }
+    }
+
+    return -1;
 }
 
 static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codepoint, float* only_load_advance_x)
@@ -6100,11 +6155,6 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
         return NULL;
     }
 
-    // User remapping hooks
-    ImWchar src_codepoint = codepoint;
-    int src_font_idx = -1, src_glyph_idx = -1;
-    ImFontAtlas_FontHookRemapCodepoint(atlas, font, codepoint, &src_codepoint, &src_font_idx, &src_glyph_idx);
-
     //char utf8_buf[5];
     //IMGUI_DEBUG_LOG("[font] BuildLoadGlyph U+%04X (%s)\n", (unsigned int)codepoint, ImTextCharToUtf8(utf8_buf, (unsigned int)codepoint));
 
@@ -6115,46 +6165,25 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
             return glyph;
 
     // Call backend
-    char* loader_user_data_p = (char*)baked->FontLoaderDatas;
-    char* loader_user_data_p_next = NULL;
-    for (int src_n = 0; src_n < font->Sources.Size; src_n++, loader_user_data_p = loader_user_data_p_next)
+    if (only_load_advance_x == NULL)
     {
-        ImFontConfig* src = font->Sources[src_n];
-        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
-        loader_user_data_p_next = loader_user_data_p + loader->FontBakedSrcLoaderDataSize;
-
-        int glyph_index;
-        if (src_codepoint != (ImWchar)-1)
+        ImFontGlyph glyph_buf;
+        glyph_buf.Codepoint = codepoint;
+        int src_n = ImFont_LoadGlyph(font, codepoint, baked, &glyph_buf, NULL);
+        if (src_n != -1)
         {
-            if (src->GlyphExcludeRanges && !ImFontAtlasBuildAcceptCodepointForSource(src, src_codepoint))
-                continue;
-            glyph_index = loader->FontSrcGetGlyphIndexFromCodepoint(atlas, src, src_codepoint);
-        }
-        else
-        {
-            if (src_n != src_font_idx)
-                continue;
-            glyph_index = src_glyph_idx;
-        }
-        if (glyph_index == 0)
-            continue;
-
-        if (only_load_advance_x == NULL)
-        {
-            ImFontGlyph glyph_buf;
-            glyph_buf.Codepoint = codepoint;
-            if (!loader->FontBakedLoadGlyph(atlas, src, baked, loader_user_data_p, glyph_index, &glyph_buf, NULL))
-                continue;
             // FIXME: Add hooks for e.g. #7962
             glyph_buf.SourceIdx = src_n;
-            return ImFontAtlasBakedAddFontGlyph(atlas, baked, src, &glyph_buf);
+            return ImFontAtlasBakedAddFontGlyph(atlas, baked, font->Sources[src_n], &glyph_buf);
         }
-        else
+    }
+    else
+    {
+        // Special mode but only loading glyphs metrics. Will rasterize and pack later.
+        int src_n = ImFont_LoadGlyph(font, codepoint, baked, NULL, only_load_advance_x);
+        if (src_n != -1)
         {
-            // Special mode but only loading glyphs metrics. Will rasterize and pack later.
-            if (!loader->FontBakedLoadGlyph(atlas, src, baked, loader_user_data_p, glyph_index, NULL, only_load_advance_x))
-                continue;
-            *only_load_advance_x = ImFontAtlasBakedAddFontGlyphAdvancedX(atlas, baked, src, codepoint, *only_load_advance_x);
+            *only_load_advance_x = ImFontAtlasBakedAddFontGlyphAdvancedX(atlas, baked, font->Sources[src_n], codepoint, *only_load_advance_x);
             return NULL;
         }
     }
@@ -6925,23 +6954,7 @@ bool ImFontBaked::IsGlyphLoaded(ImWchar c)
 // This is not fast query
 bool ImFont::IsGlyphInFont(ImWchar c)
 {
-    ImFontAtlas* atlas = OwnerAtlas;
-    ImWchar src_codepoint = c;
-    int src_font_idx = -1, src_glyph_idx = -1;
-    ImFontAtlas_FontHookRemapCodepoint(atlas, this, c, &src_codepoint, &src_font_idx, &src_glyph_idx);
-    if (src_font_idx != -1)
-    {
-        ImFontConfig* src = Sources[src_font_idx];
-        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
-        return loader->FontSrcContainsGlyph ? loader->FontSrcContainsGlyph(atlas, src, src_glyph_idx) : false;
-    }
-    for (ImFontConfig* src : Sources)
-    {
-        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
-        if (loader->FontSrcGetGlyphIndexFromCodepoint(atlas, src, c) != 0)
-            return true;
-    }
-    return false;
+    return ImFont_LoadGlyph(this, c, NULL, NULL, NULL) != -1;
 }
 
 // This is manually inlined in CalcTextSizeA() and CalcWordWrapPosition(), with a non-inline call to BuildLoadGlyphGetAdvanceOrFallback().
