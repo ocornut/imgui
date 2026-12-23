@@ -105,7 +105,7 @@ Other Changes:
 - ImGuiTextFilter:
   - Added `SetFilter()` helper. (#2435)
 - Fonts:
-  - Fixed an issue with the first measurement of a new very large glyph.
+  - Fixed minor issues with the first measurement of a new very large glyph.
     (large glyphs use an alternative path where width/metrics are loaded
     without rasterizing/packing). (#9540, #8758, #8465) [@lhecker]
 - DrawList:

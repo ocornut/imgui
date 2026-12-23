@@ -6095,6 +6095,8 @@ static ImFontGlyph* ImFontBaked_BuildLoadGlyph(ImFontBaked* baked, ImWchar codep
         // Lazily load fallback glyph
         if (baked->FallbackGlyphIndex == -1 && baked->LoadNoFallback == 0)
             ImFontAtlasBuildSetupFontBakedFallback(baked);
+        if (only_load_advance_x)
+            *only_load_advance_x = baked->FallbackAdvanceX;
         return NULL;
     }
 
