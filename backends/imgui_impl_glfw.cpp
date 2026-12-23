@@ -31,6 +31,7 @@
 
 // CHANGELOG
 // (minor and older changes stripped away, please see git history for details)
+//  2026-XX-XX: [Docking] Multi-viewport: treat different window position reported after glfwSetWindowPos() as an actual platform move. (#9356, #9398)
 //  2026-XX-XX: Platform: Added support for multiple windows via the ImGuiPlatformIO interface.
 //  2026-12-16: [Docking] X11: Added support for window parenting (viewport->ParentViewportId field ImGuiBackendFlags_HasParentViewport flag) on X11 systems. (#9652)
 //  2026-12-16: X11: Fixed io.DisplayFramebufferScale occasionally being incorrect during resizing when Wayland support is disabled. (#8920, #8921, #9109, #9116, #9225)
@@ -1400,7 +1401,7 @@ static void ImGui_ImplGlfw_WindowCloseCallback(GLFWwindow* window)
 // - on Linux it is queued and invoked during glfwPollEvents()
 // Because the event doesn't always fire on glfwSetWindowXXX() we use a frame counter tag to only
 // ignore recent glfwSetWindowXXX() calls.
-static void ImGui_ImplGlfw_WindowPosCallback(GLFWwindow* window, int, int)
+static void ImGui_ImplGlfw_WindowPosCallback(GLFWwindow* window, int x, int y)
 {
     if (ImGuiViewport* viewport = ImGui::FindViewportByPlatformHandle(window))
     {
@@ -1408,7 +1409,10 @@ static void ImGui_ImplGlfw_WindowPosCallback(GLFWwindow* window, int, int)
         {
             bool ignore_event = (ImGui::GetFrameCount() <= vd->IgnoreWindowPosEventFrame + 1);
             //data->IgnoreWindowPosEventFrame = -1;
-            if (ignore_event)
+            // The event may report a different position than requested when the window manager
+            // clamps/moves the platform window (e.g. Linux/X11 near monitor edges). In that case
+            // keep the viewport in sync with the real platform position instead of ignoring it.
+            if (ignore_event && x == (int)viewport->Pos.x && y == (int)viewport->Pos.y)
                 return;
         }
         viewport->PlatformRequestMove = true;
