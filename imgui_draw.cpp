@@ -6117,12 +6117,17 @@ static int ImFont_LoadGlyph(ImFont* font, ImWchar codepoint, ImFontBaked* baked,
     }
 
     // Search for the first font that contains the codepoint.
+    // This loop serves double duty and records the first loader providing font-fallback (FontLoadFallbackGlyph).
+    int fallback_src_n = -1;
     for (int src_n = 0; src_n < font->Sources.Size; src_n++)
     {
         ImFontConfig* src = font->Sources[src_n];
         if (!ImFontAtlasBuildAcceptCodepointForSource(src, src_codepoint))
             continue;
         const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
+        if (fallback_src_n == -1 && loader->FontLoadFallbackGlyph)
+            fallback_src_n = src_n;
+
         int glyph_index = loader->FontSrcGetGlyphIndexFromCodepoint(atlas, src, src_codepoint);
         if (glyph_index == 0)
             continue;
@@ -6138,6 +6143,14 @@ static int ImFont_LoadGlyph(ImFont* font, ImWchar codepoint, ImFontBaked* baked,
         }
     }
 
+    // If none matched but we have font-fallback support, well, try that.
+    if (fallback_src_n != -1)
+    {
+        ImFontConfig* src = font->Sources[fallback_src_n];
+        const ImFontLoader* loader = src->FontLoader ? src->FontLoader : atlas->FontLoader;
+        if (loader->FontLoadFallbackGlyph(atlas, src, baked, ImFontBaked_GetLoaderData(baked, src), src_codepoint, out_glyph, out_advance_x))
+            return fallback_src_n;
+    }
     return -1;
 }
 
