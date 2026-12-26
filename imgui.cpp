@@ -5954,7 +5954,27 @@ void ImGui::NewFrame()
 
     // Closing the focused window restore focus to the first active root window in descending z-order
     if (g.NavWindow && !g.NavWindow->WasActive)
-        FocusTopMostWindowUnderOne(NULL, NULL, NULL, ImGuiFocusRequestFlags_RestoreFocusedChild);
+    {
+        // For nested child menus, restore focus to the closest still-active parent menu instead of jumping to the root menu (#8911)
+        ImGuiWindow* focus_window = NULL;
+        if (g.NavWindow->Flags & ImGuiWindowFlags_ChildMenu)
+        {
+            for (ImGuiWindow* parent = g.NavWindow->ParentWindow; parent != NULL; parent = parent->ParentWindow)
+            {
+                if (parent->WasActive)
+                {
+                    focus_window = parent;
+                    break;
+                }
+                if ((parent->Flags & ImGuiWindowFlags_ChildMenu) == 0)
+                    break;
+            }
+        }
+        if (focus_window != NULL)
+            FocusWindow(focus_window, ImGuiFocusRequestFlags_None);
+        else
+            FocusTopMostWindowUnderOne(NULL, NULL, NULL, ImGuiFocusRequestFlags_RestoreFocusedChild);
+    }
 
     // No window should be open at the beginning of the frame.
     // But in order to allow the user to call NewFrame() multiple times without calling Render(), we are doing an explicit clear.
