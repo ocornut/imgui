@@ -7100,6 +7100,15 @@ bool ImGui::TreeNodeBehavior(ImGuiID id, ImGuiTreeNodeFlags flags, const char* l
     if ((flags & (ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_SpanLabelWidth | ImGuiTreeNodeFlags_SpanAllColumns)) == 0)
         interact_bb.Max.x = frame_bb.Min.x + text_width + (label_size.x > 0.0f ? style.ItemSpacing.x * 2.0f : 0.0f);
 
+    // When spanning width in a horizontally scrolling window, limit NavRect to the label bounds to avoid unnecessary horizontal scrolling (#7932)
+    ImRect nav_bb = interact_bb;
+    if (window->ScrollbarX && (flags & (ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_SpanFullWidth)) != 0 && (flags & (ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAllColumns)) == 0)
+    {
+        const float node_x = text_pos.x - text_offset_x;
+        nav_bb.Min.x = node_x;
+        nav_bb.Max.x = ImMin(interact_bb.Max.x, node_x + text_width + (label_size.x > 0.0f ? style.ItemSpacing.x * 2.0f : 0.0f));
+    }
+
     // Compute open and multi-select states before ItemAdd() as it clear NextItem data.
     const ImGuiID storage_id = (g.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasStorageID) ? g.NextItemData.StorageId : id;
     bool is_open = TreeNodeUpdateNextOpen(storage_id, flags);
@@ -7113,13 +7122,13 @@ bool ImGui::TreeNodeBehavior(ImGuiID id, ImGuiTreeNodeFlags flags, const char* l
         const float backup_clip_rect_max_x = window->ClipRect.Max.x;
         window->ClipRect.Min.x = window->ParentWorkRect.Min.x;
         window->ClipRect.Max.x = window->ParentWorkRect.Max.x;
-        is_visible = ItemAdd(interact_bb, id);
+        is_visible = ItemAdd(interact_bb, id, &nav_bb);
         window->ClipRect.Min.x = backup_clip_rect_min_x;
         window->ClipRect.Max.x = backup_clip_rect_max_x;
     }
     else
     {
-        is_visible = ItemAdd(interact_bb, id);
+        is_visible = ItemAdd(interact_bb, id, &nav_bb);
     }
     g.LastItemData.StatusFlags |= ImGuiItemStatusFlags_HasDisplayRect;
     g.LastItemData.DisplayRect = frame_bb;
