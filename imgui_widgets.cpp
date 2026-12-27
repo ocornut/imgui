@@ -9380,6 +9380,11 @@ bool ImGui::BeginMenuBar()
     window->DC.IsSameLine = false;
     window->DC.NavLayerCurrent = ImGuiNavLayer_Menu;
     window->DC.MenuBarAppending = true;
+    // Compensate for horizontal scroll of the main layer so right-aligned items and tables use the non-scrolling menu bar extents (#6789).
+    window->ContentRegionRect.Min.x += window->Scroll.x;
+    window->ContentRegionRect.Max.x += window->Scroll.x;
+    window->WorkRect.Min.x += window->Scroll.x;
+    window->WorkRect.Max.x += window->Scroll.x;
     AlignTextToFramePadding();
     return true;
 }
@@ -9436,6 +9441,10 @@ void ImGui::EndMenuBar()
     ImVec2 restore_cursor_max_pos = group_data.BackupCursorMaxPos;
     window->DC.IdealMaxPos.x = ImMax(window->DC.IdealMaxPos.x, window->DC.CursorMaxPos.x - window->Scroll.x); // Convert ideal extents for scrolling layer equivalent.
     EndGroup(); // Restore position on layer 0 // FIXME: Misleading to use a group for that backup/restore
+    window->ContentRegionRect.Min.x -= window->Scroll.x;
+    window->ContentRegionRect.Max.x -= window->Scroll.x;
+    window->WorkRect.Min.x -= window->Scroll.x;
+    window->WorkRect.Max.x -= window->Scroll.x;
     window->DC.LayoutType = ImGuiLayoutType_Vertical;
     window->DC.IsSameLine = false;
     window->DC.NavLayerCurrent = ImGuiNavLayer_Main;
