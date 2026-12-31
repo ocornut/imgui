@@ -518,7 +518,7 @@ void ImDrawList::AddDrawCmd()
 }
 
 // Pop trailing draw command (used before merging or presenting to user)
-// Note that this leaves the ImDrawList in a state unfit for further commands, as most code assume that CmdBuffer.Size > 0 && CmdBuffer.back().UserCallback == NULL
+// Note that this leaves the ImDrawList in a state unfit for further commands, as most code assumes that CmdBuffer.Size > 0 && CmdBuffer.back().UserCallback == NULL
 void ImDrawList::_PopUnusedDrawCmd()
 {
     while (CmdBuffer.Size > 0)
@@ -589,7 +589,7 @@ void ImDrawList::_TryMergeDrawCmds()
     }
 }
 
-// Our scheme may appears a bit unusual, basically we want the most-common calls AddLine AddRect etc. to not have to perform any check so we always have a command ready in the stack.
+// Our scheme may appear a bit unusual, basically we want the most-common calls AddLine AddRect etc. to not have to perform any check so we always have a command ready in the stack.
 // The cost of figuring out if a new command has to be added or if we can merge is paid in those Update** functions only.
 void ImDrawList::_OnChangedClipRect()
 {
@@ -1428,7 +1428,7 @@ void ImDrawList::AddConvexPolyFilled(const ImVec2* points, const int points_coun
                 const bool bevel = miter_distance_sqr > miter_distance_limit_sqr;
                 if (bevel)
                 {
-                    // Limit inner bevel so that it is does not shoot out outside the polygon.
+                    // Limit inner bevel so that it does not shoot out outside the polygon.
                     // (using ImMax is intentional: using min limited too much in Mikko's tests when you have short edge next to long one.
                     // The idea of that check is to keep that worst case overshoot no bigger than the polygon)
                     const float ref_thickness_sqr = half_aa * half_aa;
@@ -1559,7 +1559,7 @@ void ImDrawList::_PathArcToFastEx(const ImVec2& center, float radius, int a_min_
             extra_max_sample = true;
             samples++;
 
-            // When we have overstep to avoid awkwardly looking one long line and one tiny one at the end,
+            // When we have overstepped to avoid awkwardly looking one long line and one tiny one at the end,
             // distribute first step range evenly between them by reducing first step size.
             if (sample_range > 0)
                 a_step -= (a_step - overstep) / 2;
@@ -3108,7 +3108,7 @@ struct ImTriangulator
 };
 
 // Distribute storage for nodes, ears and reflexes.
-// FIXME-OPT: if everything is convex, we could report it to caller and let it switch to an convex renderer
+// FIXME-OPT: if everything is convex, we could report it to caller and let it switch to a convex renderer
 // (this would require first building reflexes to bail to convex if empty, without even building nodes)
 void ImTriangulator::Init(const ImVec2* points, int points_count, void* scratch_buffer)
 {
@@ -4042,7 +4042,7 @@ void ImFontAtlasUpdateNewFrame(ImFontAtlas* atlas, int frame_count, bool rendere
     if (atlas->TexIsBuilt && atlas->Builder->PreloadedAllGlyphsRanges)
         IM_ASSERT_USER_ERROR(atlas->RendererHasTextures == false, "Called ImFontAtlas::Build() before ImGuiBackendFlags_RendererHasTextures got set! With new backends: you don't need to call Build().");
 
-    // Clear BakedCurrent cache, this is important because it ensure the uncached path gets taken once.
+    // Clear BakedCurrent cache, this is important because it ensures the uncached path gets taken once.
     // We also rely on ImFontBaked* pointers never crossing frames.
     ImFontAtlasBuilder* builder = atlas->Builder;
     builder->FrameCount = frame_count;
@@ -4774,7 +4774,7 @@ void ImFontAtlasBuildSetupFontLoader(ImFontAtlas* atlas, const ImFontLoader* fon
 }
 
 // Preload all glyph ranges for legacy backends.
-// This may lead to multiple texture creation which might be a little slower than before.
+// This may lead to multiple texture creations which might be a little slower than before.
 void ImFontAtlasBuildLegacyPreloadAllGlyphRanges(ImFontAtlas* atlas)
 {
     atlas->Builder->PreloadedAllGlyphsRanges = true;
@@ -4966,7 +4966,7 @@ static void ImFontAtlasBuildUpdateTexDataCorners(ImFontAtlas* atlas)
     ImTextureData* tex = atlas->TexData;
     ImFontAtlasBuilder* builder = atlas->Builder;
 
-    // FIXME-TEXCORNERS: Ideally we should pick up the max error from the styles, but it does not seem be to set by the time we build the data the first time.
+    // FIXME-TEXCORNERS: Ideally we should pick up the max error from the styles, but it does not seem to be set by the time we build the data the first time.
     float circle_segment_max_error = 0.30f; // Default matching ImGuiStyle::CircleTessellationMaxError.
     //    if (atlas->OwnerContext)
     //        circle_segment_max_error = atlas->OwnerContext->DrawListSharedData.CircleSegmentMaxError;
@@ -5531,7 +5531,7 @@ void ImFontAtlasUpdateDrawListsTextures(ImFontAtlas* atlas, ImTextureRef old_tex
         for (ImDrawList* draw_list : shared_data->DrawLists)
         {
             // Replace in command-buffer
-            // (there is not need to replace in ImDrawListSplitter: current channel is in ImDrawList's CmdBuffer[],
+            // (there is no need to replace in ImDrawListSplitter: current channel is in ImDrawList's CmdBuffer[],
             //  other channels will be on SetCurrentChannel() which already needs to compare CmdHeader anyhow)
             if (draw_list->CmdBuffer.Size > 0 && draw_list->_CmdHeader.TexRef == old_tex)
                 draw_list->_SetTexture(new_tex);
@@ -6024,7 +6024,7 @@ ImTextureRect* ImFontAtlasPackGetRectSafe(ImFontAtlas* atlas, ImFontAtlasRectId 
     return &builder->Rects[index_entry->TargetIndex];
 }
 
-// Important! This assume by ImFontConfig::GlyphExcludeRanges[] is a SMALL ARRAY (e.g. <10 entries)
+// Important! This assumes ImFontConfig::GlyphExcludeRanges[] is a SMALL ARRAY (e.g. <10 entries)
 // Use "Input Glyphs Overlap Detection Tool" to display a list of glyphs provided by multiple sources in order to set this array up.
 static bool ImFontAtlasBuildAcceptCodepointForSource(ImFontConfig* src, ImWchar codepoint)
 {
@@ -6994,7 +6994,7 @@ ImFontBaked* ImFont::GetFontBaked(float size, float density)
 
 ImFontBaked* ImFontAtlasBakedGetOrAdd(ImFontAtlas* atlas, ImFont* font, float font_size, float font_rasterizer_density)
 {
-    // FIXME-NEWATLAS: Design for picking a nearest size based on some criteria?
+    // FIXME-NEWATLAS: Design for picking the nearest size based on some criteria?
     // FIXME-NEWATLAS: Altering font density won't work right away.
     IM_ASSERT(font_size > 0.0f && font_rasterizer_density > 0.0f);
     ImGuiID baked_id = ImFontAtlasBakedGetId(font->FontId, font_size, font_rasterizer_density);
@@ -7107,7 +7107,7 @@ const char* ImFontCalcWordWrapPositionEx(ImFont* font, float size, const char* t
 
     float line_width = 0.0f;
     float blank_width = 0.0f;
-    wrap_width /= scale; // We work with unscaled widths to avoid scaling every characters
+    wrap_width /= scale; // We work with unscaled widths to avoid scaling every character
 
     const char* s = text;
     IM_ASSERT(text_end != NULL);
@@ -7740,7 +7740,7 @@ ImDrawFlags ImGui::CalcRoundingFlagsForRectInRect(const ImRect& r_in, const ImRe
 
 // Helper for ColorPicker4()
 // NB: This is rather brittle and will show artifact when rounding this enabled if rounded corners overlap multiple cells. Caller currently responsible for avoiding that.
-// Spent a non reasonable amount of time trying to getting this right for ColorButton with rounding+anti-aliasing+ImGuiColorEditFlags_HalfAlphaPreview flag + various grid sizes and offsets, and eventually gave up... probably more reasonable to disable rounding altogether.
+// Spent a non reasonable amount of time trying to get this right for ColorButton with rounding+anti-aliasing+ImGuiColorEditFlags_HalfAlphaPreview flag + various grid sizes and offsets, and eventually gave up... probably more reasonable to disable rounding altogether.
 void ImGui::RenderColorRectWithAlphaCheckerboard(ImDrawList* draw_list, ImVec2 p_min, ImVec2 p_max, ImU32 col, float alpha, float grid_step, ImVec2 grid_off, float rounding, ImDrawFlags flags)
 {
     if ((flags & ImDrawFlags_RoundMask_) == 0)
