@@ -343,7 +343,7 @@ static WGPUDevice RequestDevice(wgpu::Instance& instance, wgpu::Adapter& adapter
     {
         if (status != wgpu::RequestDeviceStatus::Success)
         {
-            printf("Failed to get an device: %s\n", message.data);
+            printf("Failed to get a device: %s\n", message.data);
             return;
         }
         acquired_device = std::move(local_device);

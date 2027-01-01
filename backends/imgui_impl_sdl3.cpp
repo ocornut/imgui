@@ -557,7 +557,7 @@ static bool ImGui_ImplSDL3_Init(SDL_Window* window, SDL_Renderer* renderer, void
     bd->MouseCursors[ImGuiMouseCursor_NotAllowed] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NOT_ALLOWED);
 
     // Set platform dependent data in viewport
-    // Our mouse update function expect PlatformHandle to be filled for the main viewport
+    // Our mouse update function expects PlatformHandle to be filled for the main viewport
     ImGuiViewport* main_viewport = ImGui::GetMainViewport();
     ImGui_ImplSDL3_SetupPlatformHandles(main_viewport, window);
 
@@ -651,7 +651,7 @@ static void ImGui_ImplSDL3_UpdateMouseData()
     // We forward mouse input when hovered or captured (via SDL_EVENT_MOUSE_MOTION) or when focused (below)
 #if SDL_HAS_CAPTURE_AND_GLOBAL_MOUSE
     // - SDL_CaptureMouse() let the OS know e.g. that our drags can extend outside of parent boundaries (we want updated position) and shouldn't trigger other operations outside.
-    // - Debuggers under Linux tends to leave captured mouse on break, which may be very inconvenient, so to mitigate the issue on X11 we we wait until mouse has moved to begin capture.
+    // - Debuggers under Linux tend to leave captured mouse on break, which may be very inconvenient, so to mitigate the issue on X11 we wait until mouse has moved to begin capture.
     if (bd->MouseCaptureMode == ImGui_ImplSDL3_MouseCaptureMode_Enabled)
     {
         SDL_CaptureMouse(bd->MouseButtonsDown != 0);

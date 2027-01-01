@@ -32,7 +32,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/imgui
 
-      # The VulkanSDK libs for Windows is manually generated using build_windows_vulkan_libs.ps1 + attached to issue #8925.
+      # The VulkanSDK libs for Windows are manually generated using build_windows_vulkan_libs.ps1 + attached to issue #8925.
       # (we have a .yml workflow in commit history if it becomes ever useful to create this on CI too)
       - name: Install Dependencies
         shell: powershell

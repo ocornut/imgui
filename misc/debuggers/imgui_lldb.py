@@ -138,7 +138,7 @@ class ImGuiWindowSummary(object):
 def __lldb_init_module(debugger, internal_dict):
 	"""
 	This function will be automatically called by LLDB when the module is loaded, here
-	we register the various synthetics/summaries we have build before
+	we register the various synthetics/summaries we have built before
 	"""
 
 	category_name = "imgui"

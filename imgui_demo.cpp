@@ -342,14 +342,14 @@ struct ImGuiDemoWindowData
 
 // Demonstrate most Dear ImGui features (this is big function!)
 // You may execute this function to experiment with the UI and understand what it does.
-// You may then search for keywords in the code when you are interested by a specific feature.
+// You may then search for keywords in the code when you are interested in a specific feature.
 void ImGui::ShowDemoWindow(bool* p_open)
 {
     // Exceptionally add an extra assert here for people confused about initial Dear ImGui setup
     // Most functions would normally just assert/crash if the context is missing.
     IM_ASSERT(ImGui::GetCurrentContext() != NULL && "Missing Dear ImGui context. Refer to examples app!");
 
-    // Verify ABI compatibility between caller code and compiled version of Dear ImGui. This helps detects some build issues.
+    // Verify ABI compatibility between caller code and compiled version of Dear ImGui. This helps detect some build issues.
     IMGUI_CHECKVERSION();
 
     // Stored data
@@ -803,7 +803,7 @@ static void ExampleTree_DestroyNode(ExampleTreeNode* node)
 }
 
 // Create example tree data
-// (warning: this can allocates MANY MANY more times than other code in all of Dear ImGui + demo combined)
+// (warning: this can allocate MANY MANY more times than other code in all of Dear ImGui + demo combined)
 // (a real application managing one million nodes would likely store its tree data differently)
 static ExampleTreeNode* ExampleTree_CreateDemoTree()
 {
@@ -2228,7 +2228,7 @@ static void DemoWindowWidgetsPlotting()
 
         // Use functions to generate output
         // FIXME: This is actually VERY awkward because current plot API only pass in indices.
-        // We probably want an API passing floats and user provide sample rate/count.
+        // We probably want an API passing floats and user providing sample rate/count.
         struct Funcs
         {
             static float Sin(void*, int i) { return sinf(i * 0.1f); }
@@ -3573,7 +3573,7 @@ static void DemoWindowWidgetsSelectionAndMultiSelect(ImGuiDemoWindowData* demo_d
                         if (use_drag_drop && ImGui::BeginDragDropSource())
                         {
                             // Create payload with full selection OR single unselected item.
-                            // (the later is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
+                            // (the latter is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
                             if (ImGui::GetDragDropPayload() == NULL)
                             {
                                 ImVector<int> payload_items;
@@ -4216,7 +4216,7 @@ static void DemoWindowWidgetsTooltips()
         // - Full-form (any contents):    if (IsItemHovered(...) && BeginTooltip()) { Text("Hello"); EndTooltip(); }
 
         HelpMarker(
-            "Tooltip are typically created by using a IsItemHovered() + SetTooltip() sequence.\n\n"
+            "Tooltips are typically created by using an IsItemHovered() + SetTooltip() sequence.\n\n"
             "We provide a helper SetItemTooltip() function to perform the two with standards flags.");
 
         ImVec2 sz = ImVec2(-FLT_MIN, 0.0f);
@@ -4236,7 +4236,7 @@ static void DemoWindowWidgetsTooltips()
 
         ImGui::SeparatorText("Always On");
 
-        // Showcase NOT relying on a IsItemHovered() to emit a tooltip.
+        // Showcase NOT relying on an IsItemHovered() to emit a tooltip.
         // Here the tooltip is always emitted when 'always_on == true'.
         static int always_on = 0;
         ImGui::RadioButton("Off", &always_on, 0);
@@ -4304,7 +4304,7 @@ static void DemoWindowWidgetsTreeNodes()
     if (ImGui::TreeNode("Tree Nodes"))
     {
         IMGUI_DEMO_MARKER("Widgets/Tree Nodes");
-        // See see "Examples -> Property Editor" (ShowExampleAppPropertyEditor() function) for a fancier, data-driven tree.
+        // See "Examples -> Property Editor" (ShowExampleAppPropertyEditor() function) for a fancier, data-driven tree.
         if (ImGui::TreeNode("Basic Trees"))
         {
             IMGUI_DEMO_MARKER("Widgets/Tree Nodes/Basic Trees");
@@ -4894,7 +4894,7 @@ static void DemoWindowLayout()
         ImGui::Text("Normal buttons"); ImGui::SameLine();
         ImGui::Button("Banana"); ImGui::SameLine();
         ImGui::Button("Apple"); ImGui::SameLine();
-        ImGui::Button("Corniflower");
+        ImGui::Button("Cornflower");
 
         // Button
         ImGui::Text("Small buttons"); ImGui::SameLine();
@@ -6938,7 +6938,7 @@ static void DemoWindowTables()
         HelpMarker(
             "Showcase using SameLine(0,0) to share Current Line Height between cells.\n\n"
             "Please note that Tables Row Height is not the same thing as Current Line Height, "
-            "as a table cell may contains multiple lines.");
+            "as a table cell may contain multiple lines.");
         if (ImGui::BeginTable("table_share_lineheight", 2, ImGuiTableFlags_Borders))
         {
             ImGui::TableNextRow();
@@ -7254,7 +7254,7 @@ static void DemoWindowTables()
             ImGui::TableSetupColumn("Cherry");
 
             // Dummy entire-column selection storage
-            // FIXME: It would be nice to actually demonstrate full-featured selection using those checkbox.
+            // FIXME: It would be nice to actually demonstrate full-featured selection using those checkboxes.
             static bool column_selected[3] = {};
 
             // Instead of calling TableHeadersRow() we'll submit custom headers ourselves.
@@ -7544,7 +7544,7 @@ static void DemoWindowTables()
             | ImGuiTableFlags_ScrollY;
         PushStyleCompact();
         ImGui::CheckboxFlags("ImGuiTableFlags_SortMulti", &flags, ImGuiTableFlags_SortMulti);
-        ImGui::SameLine(); HelpMarker("When sorting is enabled: hold shift when clicking headers to sort on multiple column. TableGetSortSpecs() may return specs where (SpecsCount > 1).");
+        ImGui::SameLine(); HelpMarker("When sorting is enabled: hold shift when clicking headers to sort on multiple columns. TableGetSortSpecs() may return specs where (SpecsCount > 1).");
         ImGui::CheckboxFlags("ImGuiTableFlags_SortTristate", &flags, ImGuiTableFlags_SortTristate);
         ImGui::SameLine(); HelpMarker("When sorting is enabled: allow no sorting, disable default sorting. TableGetSortSpecs() may return specs where (SpecsCount == 0).");
         PopStyleCompact();
@@ -7701,7 +7701,7 @@ static void DemoWindowTables()
             if (ImGui::TreeNodeEx("Sorting:", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 ImGui::CheckboxFlags("ImGuiTableFlags_SortMulti", &flags, ImGuiTableFlags_SortMulti);
-                ImGui::SameLine(); HelpMarker("When sorting is enabled: hold shift when clicking headers to sort on multiple column. TableGetSortSpecs() may return specs where (SpecsCount > 1).");
+                ImGui::SameLine(); HelpMarker("When sorting is enabled: hold shift when clicking headers to sort on multiple columns. TableGetSortSpecs() may return specs where (SpecsCount > 1).");
                 ImGui::CheckboxFlags("ImGuiTableFlags_SortTristate", &flags, ImGuiTableFlags_SortTristate);
                 ImGui::SameLine(); HelpMarker("When sorting is enabled: allow no sorting, disable default sorting. TableGetSortSpecs() may return specs where (SpecsCount == 0).");
                 ImGui::TreePop();
@@ -8036,7 +8036,7 @@ static void DemoWindowColumns()
         ImGui::NextColumn();
 
         ImGui::Text("Sailor");
-        ImGui::Button("Corniflower");
+        ImGui::Button("Cornflower");
         static float bar = 1.0f;
         ImGui::InputFloat("blue", &bar, 0.05f, 0, "%.3f");
         ImGui::NextColumn();
@@ -8805,7 +8805,7 @@ void ImGui::ShowStyleEditor(ImGuiStyle* ref)
             SeparatorText("Trees");
             bool combo_open = BeginCombo("TreeLinesFlags", GetTreeLinesFlagsName(style.TreeLinesFlags));
             SameLine();
-            HelpMarker("[Experimental] Tree lines may not work in all situations (e.g. using a clipper) and may incurs slight traversal overhead.\n\nImGuiTreeNodeFlags_DrawLinesFull is faster than ImGuiTreeNodeFlags_DrawLinesToNode.");
+            HelpMarker("[Experimental] Tree lines may not work in all situations (e.g. using a clipper) and may incur slight traversal overhead.\n\nImGuiTreeNodeFlags_DrawLinesFull is faster than ImGuiTreeNodeFlags_DrawLinesToNode.");
             if (combo_open)
             {
                 const ImGuiTreeNodeFlags options[] = { ImGuiTreeNodeFlags_DrawLinesNone, ImGuiTreeNodeFlags_DrawLinesFull, ImGuiTreeNodeFlags_DrawLinesToNodes };
@@ -8858,7 +8858,7 @@ void ImGui::ShowStyleEditor(ImGuiStyle* ref)
 
             SeparatorText("Misc");
             SliderFloat2("DisplayWindowPadding", (float*)&style.DisplayWindowPadding, 0.0f, 30.0f, "%.0f"); SameLine(); HelpMarker("Apply to regular windows: amount which we enforce to keep visible when moving near edges of your screen.");
-            SliderFloat2("DisplaySafeAreaPadding", (float*)&style.DisplaySafeAreaPadding, 0.0f, 30.0f, "%.0f"); SameLine(); HelpMarker("Apply to every windows, menus, popups, tooltips: amount where we avoid displaying contents. Adjust if you cannot see the edges of your screen (e.g. on a TV where scaling has not been configured).");
+            SliderFloat2("DisplaySafeAreaPadding", (float*)&style.DisplaySafeAreaPadding, 0.0f, 30.0f, "%.0f"); SameLine(); HelpMarker("Apply to every window, menus, popups, tooltips: amount where we avoid displaying contents. Adjust if you cannot see the edges of your screen (e.g. on a TV where scaling has not been configured).");
 
             EndTabItem();
         }
@@ -9281,7 +9281,7 @@ struct ExampleAppConsole
         }
         IMGUI_DEMO_MARKER("Examples/Console");
 
-        // As a specific feature guaranteed by the library, after calling Begin() the last Item represent the title bar.
+        // As a specific feature guaranteed by the library, after calling Begin() the last Item represents the title bar.
         // So e.g. IsItemHovered() will return true when hovering the title bar.
         // Here we create a context menu only available from the title bar.
         if (ImGui::BeginPopupContextItem())
@@ -9702,7 +9702,7 @@ struct ExampleAppLog
                 // both of which we can handle since we have an array pointing to the beginning of each line of text.
                 // When using the filter (in the block of code above) we don't have random access into the data to display
                 // anymore, which is why we don't use the clipper. Storing or skimming through the search result would make
-                // it possible (and would be recommended if you want to search through tens of thousands of entries).
+                // it is possible (and would be recommended if you want to search through tens of thousands of entries).
                 ImGuiListClipper clipper;
                 clipper.Begin(LineOffsets.Size);
                 while (clipper.Step())
@@ -9846,7 +9846,7 @@ struct ExampleAppPropertyEditor
 
         // Left side: draw tree
         // - Currently using a table to benefit from RowBg feature
-        // - Our tree node are all of equal height, facilitating the use of a clipper.
+        // - Our tree nodes are all of equal height, facilitating the use of a clipper.
         if (ImGui::BeginChild("##tree", ImVec2(300, 0), ImGuiChildFlags_ResizeX | ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
         {
             ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
@@ -10840,7 +10840,7 @@ static void ShowExampleAppCustomRendering(bool* p_open)
                 // This works by copying draw indices only (vertices are not copied).
                 draw_list->ChannelsMerge();
                 ImGui::Dummy({ 75, 75 });
-                ImGui::Text("After reordering, contents of channel 0 appears below channel 1.");
+                ImGui::Text("After reordering, contents of channel 0 appear below channel 1.");
             }
             ImGui::EndTabItem();
         }
@@ -11225,7 +11225,7 @@ struct ExampleAssetsBrowser
     bool            AllowDragUnselected = false;            // Will set ImGuiMultiSelectFlags_SelectOnClickRelease
     float           IconSize = 0;
     int             IconSpacing = 10;
-    int             IconHitSpacing = 4;                     // Increase hit-spacing if you want to make it possible to clear or box-select from gaps. Some spacing is required to able to amend with Shift+box-select. Value is small in Explorer.
+    int             IconHitSpacing = 4;                     // Increase hit-spacing if you want to make it possible to clear or box-select from gaps. Some spacing is required to be able to amend with Shift+box-select. Value is small in Explorer.
     bool            StretchSpacing = true;
     bool            UseScrollX = false;                     // Debug: submit twice the number of items per line (overflow horizontally to exercise ScrollX + box-select)
 
@@ -11471,7 +11471,7 @@ struct ExampleAssetsBrowser
                         if (ImGui::BeginDragDropSource())
                         {
                             // Create payload with full selection OR single unselected item.
-                            // (the later is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
+                            // (the latter is only possible when using ImGuiMultiSelectFlags_SelectOnClickRelease)
                             if (ImGui::GetDragDropPayload() == NULL)
                             {
                                 ImVector<ImGuiID> payload_items;
