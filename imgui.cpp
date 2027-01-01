@@ -12498,7 +12498,12 @@ void ImGui::SetScrollHereY(float center_y_ratio)
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
     float spacing_y = ImMax(window->WindowPadding.y, g.Style.ItemSpacing.y);
-    float target_pos_y = ImLerp(window->DC.CursorPosPrevLine.y - spacing_y, window->DC.CursorPosPrevLine.y + window->DC.PrevLineSize.y + spacing_y, center_y_ratio);
+    float target_min_y = window->DC.CursorPosPrevLine.y - spacing_y;
+    float target_max_y = window->DC.CursorPosPrevLine.y + window->DC.PrevLineSize.y + spacing_y;
+    if (ImGuiTable* table = g.CurrentTable)
+        if (table->InnerWindow == window && table->IsInsideRow)
+            target_max_y = ImMax(target_max_y, ImCeil(table->RowPosY2));
+    float target_pos_y = ImLerp(target_min_y, target_max_y, center_y_ratio);
     SetScrollFromPosY(window, target_pos_y - window->Pos.y, center_y_ratio); // Convert from absolute to local pos
 
     // Tweak: snap on edges when aiming at an item very close to the edge
