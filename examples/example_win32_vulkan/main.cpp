@@ -18,6 +18,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include "imgui_impl_vulkan.h"
 #include <windows.h>
+#include <dwmapi.h>         // DwmFlush
 #include <stdio.h>          // printf, fprintf
 #include <stdlib.h>         // abort
 #include <tchar.h>
@@ -47,6 +48,28 @@ static VkDescriptorPool         g_DescriptorPool = VK_NULL_HANDLE;
 static ImGui_ImplVulkanH_Window g_MainWindowData;
 static uint32_t                 g_MinImageCount = 2;
 static bool                     g_SwapChainRebuild = false;
+
+// Live resize
+// While the user drags a window edge, Windows runs a modal size loop and our main loop stops. We therefore draw frames
+// from WM_WINDOWPOSCHANGED, i.e. after the new window rect has been applied (drawing earlier, e.g. from WM_NCCALCSIZE
+// or WM_SIZING, makes the content jitter by one drag step depending on DWM timing).
+// The Vulkan surface lives on a child window that is kept at least monitor-sized and is clipped by the top-level window.
+// A resize then never recreates the swapchain (vkDeviceWaitIdle + recreate is often slower than one refresh), DWM never
+// stretches an old image to a new size, and the content stays anchored at the top-left of the client area.
+// ImGui itself runs on the top-level window, so io.DisplaySize is the visible client size, and
+// ImGui_ImplVulkan_RenderDrawData() sets viewport/scissor from it.
+static HWND                     g_hWnd = nullptr;           // Top-level window: input, io.DisplaySize
+static HWND                     g_hWndRender = nullptr;     // Child window: Vulkan surface, >= monitor size
+static bool                     g_AppReady = false;         // ImGui + backends initialized, frames may be drawn
+static bool                     g_InFrame = false;
+static bool                     g_InSizeMove = false;       // Between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE
+static int                      g_LastFrameWidth = 0;
+static int                      g_LastFrameHeight = 0;
+
+// Our state
+static bool                     g_ShowDemoWindow = true;
+static bool                     g_ShowAnotherWindow = false;
+static ImVec4                   g_ClearColor = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 
 static void check_vk_result(VkResult err)
 {
@@ -255,7 +278,8 @@ static void CleanupVulkanWindow(ImGui_ImplVulkanH_Window* wd)
     vkDestroySurfaceKHR(g_Instance, wd->Surface, g_Allocator);
 }
 
-static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
+// Returns false if nothing was rendered (swapchain out of date), in which case nothing must be presented.
+static bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
 {
     VkSemaphore image_acquired_semaphore  = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkSemaphore render_complete_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].RenderCompleteSemaphore;
@@ -263,7 +287,7 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
     if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR)
         g_SwapChainRebuild = true;
     if (err == VK_ERROR_OUT_OF_DATE_KHR)
-        return;
+        return false;
     if (err != VK_SUBOPTIMAL_KHR)
         check_vk_result(err);
 
@@ -318,12 +342,14 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
         err = vkQueueSubmit(g_Queue, 1, &info, fd->Fence);
         check_vk_result(err);
     }
+    return true;
 }
 
+// Always present a rendered frame, even if a rebuild is pending (VK_SUBOPTIMAL_KHR or a resize during the frame):
+// the swapchain is still valid, and dropping the frame would leave the previous image on screen for this step.
+// The swapchain is rebuilt at the start of the next frame.
 static void FramePresent(ImGui_ImplVulkanH_Window* wd)
 {
-    if (g_SwapChainRebuild)
-        return;
     VkSemaphore render_complete_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].RenderCompleteSemaphore;
     VkPresentInfoKHR info = {};
     info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -342,7 +368,128 @@ static void FramePresent(ImGui_ImplVulkanH_Window* wd)
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->SemaphoreCount; // Now we can use the next set of semaphores
 }
 
+static int MaxInt(int a, int b) { return a > b ? a : b; }
+
+// Keep the render child at least as large as the monitor and the top-level client area. It only ever grows,
+// e.g. when the window moves to a larger monitor, so normal resizing never touches the swapchain.
+static void GrowRenderWindow(int client_width, int client_height)
+{
+    int w = client_width, h = client_height;
+    MONITORINFO mi = { sizeof(mi) };
+    if (::GetMonitorInfoW(::MonitorFromWindow(g_hWnd, MONITOR_DEFAULTTONEAREST), &mi))
+    {
+        w = MaxInt(w, (int)(mi.rcMonitor.right - mi.rcMonitor.left));
+        h = MaxInt(h, (int)(mi.rcMonitor.bottom - mi.rcMonitor.top));
+    }
+    RECT cur;
+    ::GetClientRect(g_hWndRender, &cur);
+    if (w > cur.right || h > cur.bottom)
+    {
+        ::SetWindowPos(g_hWndRender, nullptr, 0, 0, MaxInt(w, (int)cur.right), MaxInt(h, (int)cur.bottom), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOREDRAW);
+        g_SwapChainRebuild = true;
+    }
+}
+
+static void RebuildSwapChainIfNeeded()
+{
+    if (!g_SwapChainRebuild)
+        return;
+    RECT rc;
+    ::GetClientRect(g_hWndRender, &rc);
+    if (rc.right <= 0 || rc.bottom <= 0)
+        return;
+    ImGui_ImplVulkan_SetMinImageCount(g_MinImageCount);
+    ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, &g_MainWindowData, g_QueueFamily, g_Allocator, (int)rc.right, (int)rc.bottom, g_MinImageCount, 0);
+    g_MainWindowData.FrameIndex = 0;
+    g_SwapChainRebuild = false;
+}
+
+// Area uncovered by a fast resize before our next frame lands there: paint it with the clear color, not the class brush.
+static void EraseWithClearColor(HWND hWnd, HDC hdc)
+{
+    RECT rc;
+    ::GetClientRect(hWnd, &rc);
+    HBRUSH brush = ::CreateSolidBrush(RGB((int)(g_ClearColor.x * 255.0f), (int)(g_ClearColor.y * 255.0f), (int)(g_ClearColor.z * 255.0f)));
+    ::FillRect(hdc, &rc, brush);
+    ::DeleteObject(brush);
+}
+
+// One complete frame: new frame, UI, render, present. Called from the main loop and from WndProc during live resize.
+static void MainLoopStep()
+{
+    if (!g_AppReady || g_InFrame)
+        return;
+    g_InFrame = true;
+
+    RebuildSwapChainIfNeeded();
+
+    // Start the Dear ImGui frame
+    ImGui_ImplVulkan_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGuiIO& io = ImGui::GetIO();
+    if (g_InSizeMove)
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); // The cursor is on the window frame: don't hover widgets it passes over while resizing
+    ImGui::NewFrame();
+
+    // 1. Show the big demo window (Most of the sample code is in ImGui::ShowDemoWindow()! You can browse its code to learn more about Dear ImGui!).
+    if (g_ShowDemoWindow)
+        ImGui::ShowDemoWindow(&g_ShowDemoWindow);
+
+    // 2. Show a simple window that we create ourselves. We use a Begin/End pair to create a named window.
+    {
+        static float f = 0.0f;
+        static int counter = 0;
+
+        ImGui::Begin("Hello, world!");                          // Create a window called "Hello, world!" and append into it.
+
+        ImGui::Text("This is some useful text.");               // Display some text (you can use format strings too)
+        ImGui::Checkbox("Demo Window", &g_ShowDemoWindow);      // Edit bools storing our window open/close state
+        ImGui::Checkbox("Another Window", &g_ShowAnotherWindow);
+
+        ImGui::SliderFloat("float", &f, 0.0f, 1.0f);            // Edit 1 float using a slider from 0.0f to 1.0f
+        ImGui::ColorEdit3("clear color", (float*)&g_ClearColor); // Edit 3 floats representing a color
+
+        if (ImGui::Button("Button"))                            // Buttons return true when clicked (most widgets return true when edited/activated)
+            counter++;
+        ImGui::SameLine();
+        ImGui::Text("counter = %d", counter);
+
+        ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+        ImGui::End();
+    }
+
+    // 3. Show another simple window.
+    if (g_ShowAnotherWindow)
+    {
+        ImGui::Begin("Another Window", &g_ShowAnotherWindow);   // Pass a pointer to our bool variable (the window will have a closing button that will clear the bool when clicked)
+        ImGui::Text("Hello from another window!");
+        if (ImGui::Button("Close Me"))
+            g_ShowAnotherWindow = false;
+        ImGui::End();
+    }
+
+    // Rendering
+    ImGui::Render();
+    ImDrawData* draw_data = ImGui::GetDrawData();
+    const bool is_minimized = (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f);
+    if (!is_minimized)
+    {
+        ImGui_ImplVulkanH_Window* wd = &g_MainWindowData;
+        wd->ClearValue.color.float32[0] = g_ClearColor.x * g_ClearColor.w;
+        wd->ClearValue.color.float32[1] = g_ClearColor.y * g_ClearColor.w;
+        wd->ClearValue.color.float32[2] = g_ClearColor.z * g_ClearColor.w;
+        wd->ClearValue.color.float32[3] = g_ClearColor.w;
+        if (FrameRender(wd, draw_data))
+            FramePresent(wd);
+        g_LastFrameWidth = (int)draw_data->DisplaySize.x;
+        g_LastFrameHeight = (int)draw_data->DisplaySize.y;
+    }
+
+    g_InFrame = false;
+}
+
 LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+LRESULT WINAPI RenderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 // Main code
 int main(int, char**)
@@ -354,7 +501,20 @@ int main(int, char**)
     // Create application window
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"ImGui Example", nullptr };
     ::RegisterClassExW(&wc);
-    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"Dear ImGui Win32+Vulkan Example", WS_OVERLAPPEDWINDOW, 100, 100, (int)(1280 * main_scale), (int)(800 * main_scale), nullptr, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"Dear ImGui Win32+Vulkan Example", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 100, 100, (int)(1280 * main_scale), (int)(800 * main_scale), nullptr, nullptr, wc.hInstance, nullptr);
+    g_hWnd = hwnd;
+
+    // Create the render child that holds the Vulkan surface (see "Live resize" at the top of this file).
+    // It is disabled and transparent to hit-testing, so all mouse and keyboard input goes to the top-level window.
+    WNDCLASSEXW wc_render = { sizeof(wc_render), 0, RenderWndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, ::LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr, L"ImGui Example Render", nullptr };
+    ::RegisterClassExW(&wc_render);
+    g_hWndRender = ::CreateWindowW(wc_render.lpszClassName, L"", WS_CHILD | WS_VISIBLE | WS_DISABLED | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, nullptr, wc.hInstance, nullptr);
+    {
+        RECT rc;
+        ::GetClientRect(hwnd, &rc);
+        GrowRenderWindow(rc.right, rc.bottom);
+        g_SwapChainRebuild = false;
+    }
 
     ImVector<const char*> extensions;
     extensions.push_back("VK_KHR_surface");
@@ -366,7 +526,7 @@ int main(int, char**)
     VkResult err;
     VkWin32SurfaceCreateInfoKHR createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
-    createInfo.hwnd = hwnd;
+    createInfo.hwnd = g_hWndRender;
     createInfo.hinstance = ::GetModuleHandle(nullptr);
     if (vkCreateWin32SurfaceKHR(g_Instance, &createInfo, nullptr, &surface) != VK_SUCCESS)
     {
@@ -375,9 +535,12 @@ int main(int, char**)
     }
 
     // Show the window
-    // FIXME: Retrieve client size from window itself.
     ImGui_ImplVulkanH_Window* wd = &g_MainWindowData;
-    SetupVulkanWindow(wd, surface, (int)(1280 * main_scale), (int)(800 * main_scale));
+    {
+        RECT rc;
+        ::GetClientRect(g_hWndRender, &rc);
+        SetupVulkanWindow(wd, surface, (int)rc.right, (int)rc.bottom);
+    }
     ::ShowWindow(hwnd, SW_SHOWDEFAULT);
     ::UpdateWindow(hwnd);
 
@@ -437,12 +600,8 @@ int main(int, char**)
     //ImFont* font = io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\ArialUni.ttf");
     //IM_ASSERT(font != nullptr);
 
-    // Our state
-    bool show_demo_window = true;
-    bool show_another_window = false;
-    ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
-
     // Main loop
+    g_AppReady = true;
     bool done = false;
     while (!done)
     {
@@ -459,62 +618,9 @@ int main(int, char**)
         if (done)
             break;
 
-        // Start the Dear ImGui frame
-        ImGui_ImplVulkan_NewFrame();
-        ImGui_ImplWin32_NewFrame();
-        ImGui::NewFrame();
-
-        // 1. Show the big demo window (Most of the sample code is in ImGui::ShowDemoWindow()! You can browse its code to learn more about Dear ImGui!).
-        if (show_demo_window)
-            ImGui::ShowDemoWindow(&show_demo_window);
-
-        // 2. Show a simple window that we create ourselves. We use a Begin/End pair to create a named window.
-        {
-            static float f = 0.0f;
-            static int counter = 0;
-
-            ImGui::Begin("Hello, world!");                          // Create a window called "Hello, world!" and append into it.
-
-            ImGui::Text("This is some useful text.");               // Display some text (you can use format strings too)
-            ImGui::Checkbox("Demo Window", &show_demo_window);      // Edit bools storing our window open/close state
-            ImGui::Checkbox("Another Window", &show_another_window);
-
-            ImGui::SliderFloat("float", &f, 0.0f, 1.0f);            // Edit 1 float using a slider from 0.0f to 1.0f
-            ImGui::ColorEdit3("clear color", (float*)&clear_color); // Edit 3 floats representing a color
-
-            if (ImGui::Button("Button"))                            // Buttons return true when clicked (most widgets return true when edited/activated)
-                counter++;
-            ImGui::SameLine();
-            ImGui::Text("counter = %d", counter);
-
-            ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-            ImGui::End();
-        }
-
-        // 3. Show another simple window.
-        if (show_another_window)
-        {
-            ImGui::Begin("Another Window", &show_another_window);   // Pass a pointer to our bool variable (the window will have a closing button that will clear the bool when clicked)
-            ImGui::Text("Hello from another window!");
-            if (ImGui::Button("Close Me"))
-                show_another_window = false;
-            ImGui::End();
-        }
-
-        // Rendering
-        ImGui::Render();
-        ImDrawData* draw_data = ImGui::GetDrawData();
-        const bool is_minimized = (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f);
-        if (!is_minimized)
-        {
-            wd->ClearValue.color.float32[0] = clear_color.x * clear_color.w;
-            wd->ClearValue.color.float32[1] = clear_color.y * clear_color.w;
-            wd->ClearValue.color.float32[2] = clear_color.z * clear_color.w;
-            wd->ClearValue.color.float32[3] = clear_color.w;
-            FrameRender(wd, draw_data);
-            FramePresent(wd);
-        }
+        MainLoopStep();
     }
+    g_AppReady = false;
 
     // Cleanup
     err = vkDeviceWaitIdle(g_Device);
@@ -527,6 +633,7 @@ int main(int, char**)
     CleanupVulkan();
 
     ::DestroyWindow(hwnd);
+    ::UnregisterClassW(wc_render.lpszClassName, wc_render.hInstance);
     ::UnregisterClassW(wc.lpszClassName, wc.hInstance);
 
     return 0;
@@ -549,21 +656,38 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
     switch (msg)
     {
-    case WM_SIZE:
-        if (g_Device != VK_NULL_HANDLE && wParam != SIZE_MINIMIZED)
+    case WM_ENTERSIZEMOVE:
+        g_InSizeMove = true;
+        break;
+    case WM_EXITSIZEMOVE:
+        g_InSizeMove = false;
+        break;
+    case WM_ERASEBKGND:
+        EraseWithClearColor(hWnd, (HDC)wParam);
+        return 1;
+    case WM_WINDOWPOSCHANGED:
+    {
+        // Let DefWindowProc apply the new rect first (it sends WM_SIZE/WM_MOVE), then draw with the final size and position.
+        LRESULT result = ::DefWindowProcW(hWnd, msg, wParam, lParam);
+        RECT rc;
+        ::GetClientRect(hWnd, &rc);
+        if (g_AppReady && !::IsIconic(hWnd) && rc.right > 0 && rc.bottom > 0)
         {
-            // Resize swap chain
-            int fb_width = (UINT)LOWORD(lParam);
-            int fb_height = (UINT)HIWORD(lParam);
-            if (fb_width > 0 && fb_height > 0 && (g_SwapChainRebuild || g_MainWindowData.Width != fb_width || g_MainWindowData.Height != fb_height))
+            GrowRenderWindow(rc.right, rc.bottom); // No-op unless the window outgrew the render child (e.g. larger monitor)
+            if (rc.right != g_LastFrameWidth || rc.bottom != g_LastFrameHeight)
             {
-                ImGui_ImplVulkan_SetMinImageCount(g_MinImageCount);
-                ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, &g_MainWindowData, g_QueueFamily, g_Allocator, fb_width, fb_height, g_MinImageCount, 0);
-                g_MainWindowData.FrameIndex = 0;
-                g_SwapChainRebuild = false;
+                MainLoopStep();
+                // During an interactive resize, hold the modal size loop until this frame is rendered and composited,
+                // so the window border cannot run ahead of the picture (right/bottom-anchored content would trail it).
+                if (g_InSizeMove)
+                {
+                    vkQueueWaitIdle(g_Queue);
+                    ::DwmFlush();
+                }
             }
         }
-        return 0;
+        return result;
+    }
     case WM_SYSCOMMAND:
         if ((wParam & 0xfff0) == SC_KEYMENU) // Disable ALT application menu
             return 0;
@@ -571,6 +695,20 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_DESTROY:
         ::PostQuitMessage(0);
         return 0;
+    }
+    return ::DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+// Render child: only paints the clear color into areas our frames have not reached yet. Input goes to the parent.
+LRESULT WINAPI RenderWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    switch (msg)
+    {
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_ERASEBKGND:
+        EraseWithClearColor(hWnd, (HDC)wParam);
+        return 1;
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
 }
