@@ -2681,14 +2681,30 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
         if (is_wrapped)
         {
             // Wrap values
-            const TYPE range = v_max - v_min + (is_floating_point ? 0 : 1);
-            TYPE offset = ImMod((TYPE)(v_cur - v_min), range);
-            if (offset < 0)
-                offset += range;
-            v_cur = (TYPE)(v_min + offset);
-            IM_ASSERT_PARANOID(v_cur >= v_min && v_cur <= v_max);
-        }
-        else if (overflow_dir != 0)
+                    if (is_floating_point)
+                {
+                    const TYPE range = v_max - v_min;
+                    if (range > 0)
+                    {
+                        TYPE offset = ImMod((TYPE)(v_cur - v_min), range);
+                        if (offset < 0)
+                            offset += range;
+                        v_cur = v_min + offset;
+                    }
+                }
+                else
+                {
+                    // Compute range in ImU64: with full-range bounds (e.g. DragScalar U32/S64/U64) v_max - v_min + 1 overflows TYPE (signed overflow, or wraps to 0 and ImMod divides by zero). Range 0 here means the full 64-bit range, where every value is already in bounds.
+                    const ImU64 range = (ImU64)v_max - (ImU64)v_min + 1;
+                    if (range != 0)
+                    {
+                        const ImU64 offset = (v_cur >= v_min) ? ((ImU64)v_cur - (ImU64)v_min) % range : range - 1 - ((ImU64)v_min - (ImU64)v_cur - 1) % range;
+                        v_cur = (TYPE)((ImU64)v_min + offset);
+                    }
+                }
+                    IM_ASSERT_PARANOID(v_cur >= v_min && v_cur <= v_max);
+                }
+                else if (overflow_dir != 0)
             v_cur = (overflow_dir < 0) ? v_min : v_max;
         else
             v_cur = ImClamp(v_cur, v_min, v_max);
