@@ -4857,7 +4857,11 @@ bool ImGui::InputTextEx(const char* label, const char* hint, char* buf, int buf_
         bool no_clip = (g.InputTextDeactivatedState.ID == id) || (g.ActiveId == id) || (id == g.NavActivateId); // Mimic some of ItemAdd() logic + add InputTextDeactivatedState.ID check.
         if (!ItemAdd(total_bb, id, &frame_bb, ImGuiItemFlags_Inputable) && !no_clip)
         {
+            item_data_backup = g.LastItemData;
             EndGroup();
+            g.LastItemData.ID = id;
+            g.LastItemData.ItemFlags = item_data_backup.ItemFlags;
+            g.LastItemData.StatusFlags = item_data_backup.StatusFlags;
             return false;
         }
         item_data_backup = g.LastItemData;
@@ -4884,7 +4888,11 @@ bool ImGui::InputTextEx(const char* label, const char* hint, char* buf, int buf_
         if (!child_visible && !no_clip)
         {
             EndChild();
+            item_data_backup.StatusFlags |= (g.LastItemData.StatusFlags & ImGuiItemStatusFlags_HoveredWindow);
             EndGroup();
+            g.LastItemData.ID = id;
+            g.LastItemData.ItemFlags = item_data_backup.ItemFlags;
+            g.LastItemData.StatusFlags = item_data_backup.StatusFlags;
             return false;
         }
         draw_window = g.CurrentWindow; // Child window
