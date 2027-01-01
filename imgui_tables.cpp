@@ -1678,6 +1678,10 @@ void    ImGui::EndTable()
         outer_window->DC.CursorMaxPos.y = ImMax(backup_outer_max_pos.y, table->OuterRect.Max.y);
     }
 
+    // When inside a group, ensure CursorMaxPos includes OuterRect.Max so EndGroup() doesn't undershoot. (#7543)
+    if (g.GroupStack.Size > 0 && g.GroupStack.back().WindowID == outer_window->ID)
+        outer_window->DC.CursorMaxPos = ImMax(outer_window->DC.CursorMaxPos, table->OuterRect.Max);
+
     // Save settings
     if (table->IsSettingsDirty)
         TableSaveSettings(table);
